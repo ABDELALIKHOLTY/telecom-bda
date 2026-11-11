@@ -1,0 +1,37 @@
+# Environnements virtuels Python
+venv/
+env/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Secrets et variables d'environnement
+.env
+*.pem
+*.key
+
+# Données volumineuses (Big Data)
+data/
+*.parquet
+*.csv
+*.json
+*.log
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Modèles ML (trop lourds pour Git)
+models/
+*.pkl
+*.h5
+*.model
+
+# Systèmes d'exploitation
+.DS_Store
+Thumbs.db
+
+# VS Code / IDE
+.vscode/
+.idea/
+*.swp
