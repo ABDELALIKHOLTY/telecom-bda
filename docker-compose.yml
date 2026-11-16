@@ -1,0 +1,127 @@
+version: "3"
+
+# Définition du réseau commun pour que les conteneurs puissent se parler
+networks:
+  telecom-net:
+    driver: bridge
+
+# Définition des volumes pour ne pas perdre les données si on éteint Docker
+volumes:
+  namenode_data:
+  datanode_data:
+
+services:
+  # ==========================================
+  # 1. COUCHE HDFS (Stockage distribué)
+  # ==========================================
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    restart: always
+    ports:
+      - "9870:9870" # Interface Web HDFS
+      - "9000:9000" # Port de communication HDFS
+    networks:
+      - telecom-net
+    env_file:
+      - hadoop.env
+    environment:
+      - CLUSTER_NAME=telecom-cluster
+    volumes:
+      - namenode_data:/hadoop/dfs/name
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    restart: always
+    ports:
+      - "9864:9864" # Interface Web DataNode
+    networks:
+      - telecom-net
+    env_file:
+      - hadoop.env
+    volumes:
+      - datanode_data:/hadoop/dfs/data
+    depends_on:
+      - namenode
+
+  # ==========================================
+  # 2. COUCHE YARN (Gestion des ressources)
+  # ==========================================
+  resourcemanager:
+    image: bde2020/hadoop-resourcemanager:2.0.0-hadoop3.2.1-java8
+    container_name: resourcemanager
+    restart: always
+    ports:
+      - "8088:8088" # Interface Web YARN
+    networks:
+      - telecom-net
+    env_file:
+      - hadoop.env
+    depends_on:
+      - namenode
+
+  nodemanager:
+    image: bde2020/hadoop-nodemanager:2.0.0-hadoop3.2.1-java8
+    container_name: nodemanager
+    restart: always
+    networks:
+      - telecom-net
+    env_file:
+      - hadoop.env
+    depends_on:
+      - resourcemanager
+
+  # ==========================================
+  # 3. COUCHE KAFKA (Ingestion temps réel)
+  # ==========================================
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.3.0
+    container_name: zookeeper
+    networks:
+      - telecom-net
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+
+  kafka:
+    image: confluentinc/cp-kafka:7.3.0
+    container_name: kafka
+    networks:
+      - telecom-net
+    ports:
+      - "9092:9092" # Port pour ton script Python
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # IMPORTANT : Permet de se connecter depuis Docker ET depuis Windows
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper
+
+  # ==========================================
+  # 4. COUCHE SPARK (Traitement Batch et ML)
+  # ==========================================
+  spark-master:
+    image: bde2020/spark-master:3.0.0-hadoop3.2
+    container_name: spark-master
+    networks:
+      - telecom-net
+    ports:
+      - "8080:8080" # Interface Web Spark
+      - "7077:7077" # Port de communication Spark
+    env_file:
+      - hadoop.env
+
+  spark-worker:
+    image: bde2020/spark-worker:3.0.0-hadoop3.2
+    container_name: spark-worker
+    networks:
+      - telecom-net
+    ports:
+      - "8081:8081" # Interface Web Worker
+    env_file:
+      - hadoop.env
+    depends_on:
+      - spark-master
