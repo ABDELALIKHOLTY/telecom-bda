@@ -1,11 +1,7 @@
-version: "3"
-
-# Définition du réseau commun pour que les conteneurs puissent se parler
 networks:
   telecom-net:
     driver: bridge
 
-# Définition des volumes pour ne pas perdre les données si on éteint Docker
 volumes:
   namenode_data:
   datanode_data:
@@ -89,13 +85,14 @@ services:
     networks:
       - telecom-net
     ports:
-      - "9092:9092" # Port pour ton script Python
+      - "29092:29092" # Port pour se connecter depuis Windows
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      # IMPORTANT : Permet de se connecter depuis Docker ET depuis Windows
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
     depends_on:
       - zookeeper
