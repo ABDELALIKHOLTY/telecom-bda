@@ -1,86 +1,165 @@
+"""Simulateur de CDR telecom et facturation vers Kafka (CDC BF1, 4.1, 5.2)."""
+
+import argparse
 import json
-import time
 import random
-import uuid
+import time
 from datetime import datetime
-from kafka import KafkaProducer
+
 from faker import Faker
+from kafka import KafkaProducer
 
+fake = Faker("fr_FR")
 
-fake = Faker('fr_FR')
+TOPIC_CDR = "cdr-events"
+TOPIC_BILLING = "billing-events"
+BOOTSTRAP_SERVERS = "localhost:29092"
+DEFAULT_RATE = 170  # 170 msg/s = 10 200 msg/min (>= 10 000 msg/min BF1)
 
-
-
-producer = KafkaProducer(
-    bootstrap_servers=['localhost:29092'],
-    value_serializer=lambda v: json.dumps(v).encode('utf-8')
-)
-
-TOPIC_NAME = 'cdr-events'
 
 def generate_msisdn():
-    """Génère un numéro de téléphone marocain fictif (10 chiffres, commence par 06 ou 07)"""
-    prefix = random.choice(['06', '07'])
-    suffix = ''.join([str(random.randint(0, 9)) for _ in range(8)])
+    """Genere un numero marocain valide (10 chiffres, prefixe 06 ou 07)."""
+    prefix = random.choice(["06", "07"])
+    suffix = "".join(str(random.randint(0, 9)) for _ in range(8))
     return prefix + suffix
 
-def generate_cdr():
-    """Génère un seul Call Detail Record (CDR)"""
-    call_type = random.choice(['VOICE', 'DATA', 'SMS'])
-    status = random.choices(['SUCCESS', 'FAILED', 'DROPPED'], weights=[85, 10, 5])[0]
-    
-    
-    duration = random.randint(1, 14400) if call_type == 'VOICE' else 0
-    data_mb = round(random.uniform(0.1, 10000.0), 2) if call_type == 'DATA' else 0.0
 
-    return {
-        "call_id": str(uuid.uuid4()),
+def generate_cdr(inject_noise=False):
+    """Genere un Call Detail Record conforme au schema 4.1."""
+    call_type = random.choice(["VOICE", "DATA", "SMS"])
+    status = random.choices(
+        ["SUCCESS", "FAILED", "DROPPED"], weights=[85, 10, 5]
+    )[0]
+
+    duration = random.randint(1, 14400) if call_type == "VOICE" else 0
+    data_mb = (
+        round(random.uniform(0.1, 10000.0), 2)
+        if call_type == "DATA"
+        else 0.0
+    )
+
+    cdr = {
+        "call_id": fake.uuid4(),
         "caller_msisdn": generate_msisdn(),
         "callee_msisdn": generate_msisdn(),
-        "call_start": datetime.now().isoformat(),
+        "call_start": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "duration_sec": duration,
         "cell_id": f"CELL_MEK_{random.randint(1, 500):03d}",
         "call_type": call_type,
         "status": status,
-        "data_mb": data_mb
+        "data_mb": data_mb,
     }
 
+    if inject_noise:
+        defect = random.choice(["bad_msisdn", "bad_duration", "bad_data"])
+        if defect == "bad_msisdn":
+            cdr["caller_msisdn"] = "0512345"
+        elif defect == "bad_duration":
+            cdr["duration_sec"] = 20000
+        else:
+            cdr["data_mb"] = 15000.0
+
+    return cdr
+
+
+def generate_billing_event(cdr):
+    """Genere un evenement de facturation pour un CDR SUCCESS."""
+    if cdr["call_type"] == "VOICE":
+        amount = round((cdr["duration_sec"] / 60.0) * 0.50, 2)
+    elif cdr["call_type"] == "DATA":
+        amount = round(cdr["data_mb"] * 0.02, 2)
+    else:
+        amount = 0.15
+
+    return {
+        "call_id": cdr["call_id"],
+        "caller_msisdn": cdr["caller_msisdn"],
+        "call_start": cdr["call_start"],
+        "call_type": cdr["call_type"],
+        "amount_mad": amount,
+    }
+
+
+def create_producer(bootstrap_servers=BOOTSTRAP_SERVERS):
+    """Instancie le KafkaProducer (evite la connexion a l'import)."""
+    return KafkaProducer(
+        bootstrap_servers=[bootstrap_servers],
+        value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+    )
+
+
+def parse_args():
+    """Parse les options CLI du simulateur."""
+    parser = argparse.ArgumentParser(
+        description="Simulateur CDR TelecomBDA"
+    )
+    parser.add_argument(
+        "--rate",
+        type=int,
+        default=DEFAULT_RATE,
+        help="Messages/seconde (defaut: 170 = 10 200/min)",
+    )
+    parser.add_argument(
+        "--duration",
+        type=int,
+        default=0,
+        help="Duree en secondes (0 = infini)",
+    )
+    parser.add_argument(
+        "--noise-rate",
+        type=float,
+        default=0.01,
+        help="Part d'anomalies injectees (< 0.02, defaut: 0.01)",
+    )
+    return parser.parse_args()
+
+
 def main():
-    print(f"Démarrage du simulateur CDR (envoi vers le topic '{TOPIC_NAME}')...")
-    print("Appuyez sur Ctrl+C pour arrêter.\n")
-    
-    
-    
-    
-    
-    messages_per_second = 166
-    count = 0
-    
+    """Lance l'envoi vers cdr-events et billing-events."""
+    args = parse_args()
+    producer = create_producer()
+
+    print(
+        f"Demarrage du simulateur CDR ({args.rate} msg/s = "
+        f"{args.rate * 60} msg/min)..."
+    )
+    count_cdr = 0
+    count_billing = 0
+    seconds = 0
+
     try:
-        while True:
+        while args.duration == 0 or seconds < args.duration:
             start_time = time.time()
-            
-            
-            for _ in range(messages_per_second):
-                cdr = generate_cdr()
-                producer.send(TOPIC_NAME, cdr)
-                count += 1
-            
-            producer.flush() 
-            
-           
-            if count % (messages_per_second * 2) == 0:
-                print(f"[{datetime.now().strftime('%H:%M:%S')}] {count} messages envoyés...")
 
-            
+            for _ in range(args.rate):
+                is_noisy = random.random() < args.noise_rate
+                cdr = generate_cdr(inject_noise=is_noisy)
+                producer.send(TOPIC_CDR, cdr)
+                count_cdr += 1
+
+                if not is_noisy and cdr["status"] == "SUCCESS":
+                    billing = generate_billing_event(cdr)
+                    producer.send(TOPIC_BILLING, billing)
+                    count_billing += 1
+
+            producer.flush()
+            seconds += 1
+
+            if seconds % 2 == 0 or seconds == args.duration:
+                now = datetime.now().strftime("%H:%M:%S")
+                print(
+                    f"[{now}] {count_cdr} CDR | "
+                    f"{count_billing} billing envoyes ({seconds}s)"
+                )
+
             elapsed = time.time() - start_time
-            sleep_time = max(0, 1.0 - elapsed)
-            time.sleep(sleep_time)
-
+            time.sleep(max(0.0, 1.0 - elapsed))
     except KeyboardInterrupt:
-        print("\nArrêt du simulateur.")
+        print("\nArret du simulateur.")
     finally:
         producer.close()
+        print(f"Total : {count_cdr} CDR, {count_billing} billing.")
+
 
 if __name__ == "__main__":
     main()
