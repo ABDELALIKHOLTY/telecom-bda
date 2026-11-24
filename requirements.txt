@@ -1,0 +1,5 @@
+Faker==40.63.0
+kafka-python==3.0.13
+pytest==9.2.0
+pytest-cov==7.1.0
+flake8==7.5.0
