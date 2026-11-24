@@ -98,7 +98,7 @@ def get_cdr_schema():
 
 
 def split_valid_and_rejected(df):
-    """Separe un DataFrame CDR en lignes valides et lignes rejetees (sec.5.2)."""
+    """Separe les CDR valides des rejets selon les regles qualite."""
     from pyspark.sql.functions import coalesce, col, lit
 
     valid_cond = (
