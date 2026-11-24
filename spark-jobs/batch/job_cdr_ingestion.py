@@ -1,57 +1,227 @@
 # -*- coding: utf-8 -*-
-from pyspark.sql import SparkSession
-from pyspark.sql.functions import from_json, col, to_timestamp, year, month, dayofmonth
-from pyspark.sql.types import StructType, StructField, StringType, IntegerType, DoubleType
+from __future__ import print_function
 
-# 1. Initialisation de la SparkSession
-spark = SparkSession.builder \
-    .appName("CDR_Ingestion_Job") \
-    .config("spark.sql.shuffle.partitions", "2") \
-    .getOrCreate()
+"""Job Spark d'ingestion CDR : Kafka -> nettoyage qualite -> HDFS Parquet.
 
-spark.sparkContext.setLogLevel("WARN")
+Conforme au cahier des charges TelecomBDA (sec.4.1, sec.4.2, sec.4.3, sec.5.2).
+"""
 
-# 2. Définition du schéma des données CDR (conforme au cahier des charges)
-schema = StructType([
-    StructField("call_id", StringType(), True),
-    StructField("caller_msisdn", StringType(), True),
-    StructField("callee_msisdn", StringType(), True),
-    StructField("call_start", StringType(), True),
-    StructField("duration_sec", IntegerType(), True),
-    StructField("cell_id", StringType(), True),
-    StructField("call_type", StringType(), True),
-    StructField("status", StringType(), True),
-    StructField("data_mb", DoubleType(), True)
-])
+import argparse
+import re
+from datetime import datetime
 
-# 3. Lecture du flux depuis Kafka (Topic cdr-events)
-# Note : On utilise kafka:9092 car on est à l'intérieur du réseau Docker
-df_stream = spark.readStream \
-    .format("kafka") \
-    .option("kafka.bootstrap.servers", "kafka:9092") \
-    .option("subscribe", "cdr-events") \
-    .option("startingOffsets", "earliest") \
-    .load()
+MSISDN_PATTERN = r"^0[67][0-9]{8}$"
+MIN_DURATION_SEC = 0
+MAX_DURATION_SEC = 14400
+MIN_DATA_MB = 0.0
+MAX_DATA_MB = 10000.0
+VALID_CALL_TYPES = ("VOICE", "DATA", "SMS")
+VALID_STATUSES = ("SUCCESS", "FAILED", "DROPPED")
 
-# 4. Transformation des données
-# On récupère la colonne 'value' (qui est en binaire), on la convertit en string, puis on applique le schéma JSON
-df_parsed = df_stream \
-    .select(from_json(col("value").cast("string"), schema).alias("data")) \
-    .select("data.*") \
-    .withColumn("call_timestamp", to_timestamp(col("call_start"), "yyyy-MM-dd'T'HH:mm:ss.SSSSSS")) \
-    .withColumn("year", year(col("call_timestamp"))) \
-    .withColumn("month", month(col("call_timestamp"))) \
-    .withColumn("day", dayofmonth(col("call_timestamp")))
+KAFKA_BROKERS = "kafka:9092"
+KAFKA_TOPIC = "cdr-events"
+RAW_OUTPUT_PATH = "hdfs://namenode:9000/data/raw/cdr"
+REJECTED_OUTPUT_PATH = "hdfs://namenode:9000/data/rejected/cdr"
+CHECKPOINT_PATH = "hdfs://namenode:9000/tmp/checkpoints/cdr-ingestion"
 
-# 5. Écriture dans HDFS au format Parquet avec partitionnement
-# Exigence Cahier des charges : /data/raw/cdr/year=YYYY/month=MM/day=DD/
-query = df_parsed.writeStream \
-    .format("parquet") \
-    .option("path", "hdfs://namenode:9000/data/raw/cdr") \
-    .option("checkpointLocation", "hdfs://namenode:9000/tmp/checkpoints/cdr-ingestion") \
-    .partitionBy("year", "month", "day") \
-    .outputMode("append") \
-    .start()
 
-# Attendre l'exécution en continu
-query.awaitTermination()
+def is_valid_cdr_record(record):
+    """Valide un dictionnaire CDR selon les regles qualite du CDC (sec.5.2)."""
+    if not isinstance(record, dict):
+        return False
+
+    required = (
+        "call_id",
+        "caller_msisdn",
+        "callee_msisdn",
+        "call_start",
+        "duration_sec",
+        "cell_id",
+        "call_type",
+        "status",
+        "data_mb",
+    )
+    if any(record.get(field) is None for field in required):
+        return False
+
+    if not re.match(MSISDN_PATTERN, str(record["caller_msisdn"])):
+        return False
+    if not re.match(MSISDN_PATTERN, str(record["callee_msisdn"])):
+        return False
+
+    try:
+        duration = int(record["duration_sec"])
+        data_mb = float(record["data_mb"])
+    except (TypeError, ValueError):
+        return False
+
+    if not (MIN_DURATION_SEC <= duration <= MAX_DURATION_SEC):
+        return False
+    if not (MIN_DATA_MB <= data_mb <= MAX_DATA_MB):
+        return False
+    if record["call_type"] not in VALID_CALL_TYPES:
+        return False
+    if record["status"] not in VALID_STATUSES:
+        return False
+
+    call_start = str(record["call_start"])
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f"):
+        try:
+            datetime.strptime(call_start, fmt)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def get_cdr_schema():
+    """Retourne le schema Spark StructType des CDR (sec.4.1)."""
+    from pyspark.sql.types import (
+        DoubleType,
+        IntegerType,
+        StringType,
+        StructField,
+        StructType,
+    )
+
+    return StructType([
+        StructField("call_id", StringType(), True),
+        StructField("caller_msisdn", StringType(), True),
+        StructField("callee_msisdn", StringType(), True),
+        StructField("call_start", StringType(), True),
+        StructField("duration_sec", IntegerType(), True),
+        StructField("cell_id", StringType(), True),
+        StructField("call_type", StringType(), True),
+        StructField("status", StringType(), True),
+        StructField("data_mb", DoubleType(), True),
+    ])
+
+
+def split_valid_and_rejected(df):
+    """Separe les CDR valides des rejets selon les regles qualite."""
+    from pyspark.sql.functions import coalesce, col, lit
+
+    valid_cond = (
+        col("call_id").isNotNull()
+        & col("call_timestamp").isNotNull()
+        & col("cell_id").isNotNull()
+        & col("caller_msisdn").rlike(MSISDN_PATTERN)
+        & col("callee_msisdn").rlike(MSISDN_PATTERN)
+        & col("duration_sec").between(MIN_DURATION_SEC, MAX_DURATION_SEC)
+        & col("data_mb").between(MIN_DATA_MB, MAX_DATA_MB)
+        & col("call_type").isin(list(VALID_CALL_TYPES))
+        & col("status").isin(list(VALID_STATUSES))
+    )
+    is_valid = coalesce(valid_cond, lit(False))
+    return df.filter(is_valid), df.filter(~is_valid)
+
+
+def process_batch(
+    batch_df,
+    batch_id,
+    raw_path=RAW_OUTPUT_PATH,
+    rejected_path=REJECTED_OUTPUT_PATH,
+):
+    """Ecrit les CDR valides en Parquet partitionne et isole les rejets."""
+    batch_df.persist()
+    try:
+        valid_df, rejected_df = split_valid_and_rejected(batch_df)
+        valid_count = valid_df.count()
+        rejected_count = rejected_df.count()
+
+        if valid_count > 0:
+            (
+                valid_df.write.mode("append")
+                .partitionBy("year", "month", "day")
+                .parquet(raw_path)
+            )
+
+        if rejected_count > 0:
+            rejected_df.write.mode("append").parquet(rejected_path)
+
+        print(
+            "[Batch {}] valides={} | rejetes={}".format(
+                batch_id, valid_count, rejected_count
+            )
+        )
+    finally:
+        batch_df.unpersist()
+
+
+def parse_args(argv=None):
+    """Analyse les options CLI du job Spark."""
+    parser = argparse.ArgumentParser(
+        description="Ingestion Kafka -> HDFS Parquet (TelecomBDA)"
+    )
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Traite les messages disponibles puis s'arrete (mode batch)",
+    )
+    return parser.parse_args(argv)
+
+
+def run_ingestion(once=False):
+    """Demarre le flux Structured Streaming Kafka vers HDFS."""
+    from pyspark.sql import SparkSession
+    from pyspark.sql.functions import (
+        coalesce,
+        col,
+        date_format,
+        from_json,
+        to_timestamp,
+    )
+
+    spark = (
+        SparkSession.builder.appName("CDR_Ingestion_Job")
+        .config("spark.sql.shuffle.partitions", "2")
+        .config("spark.hadoop.dfs.replication", "2")
+        .getOrCreate()
+    )
+    spark.sparkContext.setLogLevel("WARN")
+
+    df_stream = (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", KAFKA_BROKERS)
+        .option("subscribe", KAFKA_TOPIC)
+        .option("startingOffsets", "earliest")
+        .load()
+    )
+
+    ts_col = coalesce(
+        to_timestamp(col("call_start"), "yyyy-MM-dd HH:mm:ss"),
+        to_timestamp(col("call_start"), "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"),
+    )
+
+    df_parsed = (
+        df_stream.select(
+            from_json(col("value").cast("string"), get_cdr_schema()).alias(
+                "data"
+            )
+        )
+        .select("data.*")
+        .withColumn("call_timestamp", ts_col)
+        .withColumn("year", date_format(col("call_timestamp"), "yyyy"))
+        .withColumn("month", date_format(col("call_timestamp"), "MM"))
+        .withColumn("day", date_format(col("call_timestamp"), "dd"))
+    )
+
+    writer = (
+        df_parsed.writeStream.foreachBatch(process_batch)
+        .option("checkpointLocation", CHECKPOINT_PATH)
+    )
+    if once:
+        writer = writer.trigger(once=True)
+
+    query = writer.start()
+    query.awaitTermination()
+
+
+def main():
+    """Point d'entree CLI."""
+    args = parse_args()
+    run_ingestion(once=args.once)
+
+
+if __name__ == "__main__":
+    main()
