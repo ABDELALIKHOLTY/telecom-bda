@@ -43,3 +43,6 @@ htmlcov/
 
 # docs
 docs/*
+
+# Airflow runtime logs
+airflow/logs/

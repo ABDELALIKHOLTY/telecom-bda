@@ -10,6 +10,7 @@ volumes:
   zookeeper_data:
   zookeeper_log:
   kafka_data:
+  airflow_pg_data:
 
 services:
   # ==========================================
@@ -220,3 +221,106 @@ services:
       - hadoop.env
     depends_on:
       - spark-master
+
+  # ==========================================
+  # 6. COUCHE ORCHESTRATION (Apache Airflow 2.x)
+  # ==========================================
+  airflow-postgres:
+    image: postgres:13-alpine
+    container_name: airflow-postgres
+    hostname: airflow-postgres
+    restart: always
+    networks:
+      - telecom-net
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    volumes:
+      - airflow_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+
+  airflow-init:
+    build: ./infrastructure/airflow
+    image: telecom-bda/airflow:2.7.3
+    container_name: airflow-init
+    networks:
+      - telecom-net
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-postgres/airflow
+      - AIRFLOW__CORE__FERNET_KEY=46BKJoQYlPPOexq0OhDZnIlNepKFf87WFwLbfzqDDho=
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate &&
+        (airflow users create \
+          --username admin \
+          --firstname Admin \
+          --lastname TelecomBDA \
+          --role Admin \
+          --email admin@telecom-ma.local \
+          --password admin || true)
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  airflow-webserver:
+    build: ./infrastructure/airflow
+    image: telecom-bda/airflow:2.7.3
+    container_name: airflow-webserver
+    hostname: airflow-webserver
+    restart: always
+    command: webserver
+    ports:
+      - "8090:8080" # Web UI Airflow
+    networks:
+      - telecom-net
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-postgres/airflow
+      - AIRFLOW__CORE__FERNET_KEY=46BKJoQYlPPOexq0OhDZnIlNepKFf87WFwLbfzqDDho=
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=False
+      - AIRFLOW__WEBSERVER__SECRET_KEY=telecom-bda-airflow-secret
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    build: ./infrastructure/airflow
+    image: telecom-bda/airflow:2.7.3
+    container_name: airflow-scheduler
+    hostname: airflow-scheduler
+    restart: always
+    command: scheduler
+    networks:
+      - telecom-net
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-postgres/airflow
+      - AIRFLOW__CORE__FERNET_KEY=46BKJoQYlPPOexq0OhDZnIlNepKFf87WFwLbfzqDDho=
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=False
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
