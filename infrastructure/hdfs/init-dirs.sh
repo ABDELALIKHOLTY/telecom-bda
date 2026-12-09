@@ -22,6 +22,7 @@ hdfs dfs -mkdir -p /data/rejected/cdr
 hdfs dfs -mkdir -p /data/archive/warm
 hdfs dfs -mkdir -p /data/archive/cold
 hdfs dfs -mkdir -p /tmp/checkpoints/cdr-ingestion
+hdfs dfs -mkdir -p /tmp/hadoop-yarn/staging
 hdfs dfs -mkdir -p /user/hive/warehouse
 
 echo "=== 3. Nettoyage d'eventuelles partitions corrompues ==="
@@ -30,7 +31,7 @@ hdfs dfs -rm -r -f /data/raw/cdr/year=__HIVE_DEFAULT_PARTITION__ || true
 echo "=== 4. Permissions de base ==="
 hdfs dfs -chmod 755 /data
 hdfs dfs -chmod 770 /data/raw /data/raw/cdr /data/processed /data/processed/cdr_aggregated /data/ml /data/ml/churn_dataset /data/models /data/rejected /data/rejected/cdr /data/archive /data/archive/warm /data/archive/cold
-hdfs dfs -chmod -R 777 /tmp/checkpoints /user/hive/warehouse
+hdfs dfs -chmod -R 777 /tmp/checkpoints /tmp/hadoop-yarn /user/hive/warehouse
 
 echo "=== 5. Application des HDFS ACL (1 chemin par commande) ==="
 # /data/raw et /data/processed : Engineer (rwx), Scientist (r-x), Analyst (r-x)
