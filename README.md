@@ -82,3 +82,9 @@ flake8 producers spark-jobs tests
 * **YARN ResourceManager :** `http://localhost:8088`
 * **Spark Master :** `http://localhost:8080`
 * **HiveServer2 :** `http://localhost:10002`
+
+## Choix Techniques & Écarts Maîtrisés (CDC §3.3 & §4.1)
+
+* **Apache Hive 2.3.2 vs CDC §3.3 (`Hive 3.x`) :** `bde2020/hive:2.3.2-postgresql-metastore` a été retenu pour assurer une compatibilité binaire native avec le client Hive intégré à Apache Spark 3.0.0 et le cluster Hadoop 3.2.1 (sans conflit Thrift/Metastore), tout en s'intégrant directement à `hadoop.env`.
+* **Apache Kafka (`confluentinc/cp-kafka:7.3.0`) :** Embarque Kafka 3.3 (conforme à Kafka 3.x du CDC §3.3). En environnement mono-broker Docker local, le facteur de réplication des topics est fixé à `1` avec persistance garantie par les volumes nommés (`kafka_data`, `zookeeper_data`, `zookeeper_log`).
+* **Schéma Parquet `/data/raw/cdr` & alignement Sprint 2 (`call_timestamp`) :** En plus des 9 champs CDR du CDC (§4.1) et des colonnes de partitionnement (`year`, `month`, `day`), `job_cdr_ingestion.py` conserve la colonne parsée `call_timestamp` (`TIMESTAMP`) dans les fichiers Parquet. Lors de la création de la table externe Hive `cdr_raw` au Sprint 2, cette colonne devra être déclarée dans le DDL pour un alignement exact avec les fichiers Parquet.

@@ -39,3 +39,10 @@ Thumbs.db
 .coverage
 .pytest_cache/
 htmlcov/
+
+
+# docs
+docs/*
+
+# Airflow runtime logs
+airflow/logs/

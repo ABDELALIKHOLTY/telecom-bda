@@ -1,0 +1,159 @@
+# -*- coding: utf-8 -*-
+from __future__ import division, print_function
+
+"""Job Spark Batch : scoring de churn hebdomadaire (CDC 4.3, 4.5).
+
+Charge le modele MLlib sauvegarde dans /data/models/churn_model_v1/ et
+ecrit les predictions dans /data/processed/ et Hive churn_predictions.
+"""
+
+import argparse
+
+from batch_utils import (
+    PROCESSED_BASE_PATH,
+    classify_churn_risk,
+    create_spark_session,
+    save_processed_and_hive,
+)
+
+CHURN_DATASET_PATH = "hdfs://namenode:9000/data/ml/churn_dataset"
+CHURN_MODEL_PATH = "hdfs://namenode:9000/data/models/churn_model_v1"
+CHURN_PRED_PARQUET = "{}/churn_predictions".format(PROCESSED_BASE_PATH)
+CHURN_PRED_TABLE = "telecom_bda.churn_predictions"
+MODEL_VERSION = "v1"
+
+
+def prepare_client_features(raw_df):
+    """Nettoie TotalCharges et normalise les types avant scoring MLlib."""
+    from pyspark.sql import functions as F
+
+    cleaned_total = F.when(
+        F.trim(F.col("TotalCharges")) == "", F.lit(None).cast("double")
+    ).otherwise(F.col("TotalCharges").cast("double"))
+
+    return (
+        raw_df.withColumn("SeniorCitizen", F.col("SeniorCitizen").cast("int"))
+        .withColumn("tenure", F.col("tenure").cast("int"))
+        .withColumn("MonthlyCharges", F.col("MonthlyCharges").cast("double"))
+        .withColumn("TotalCharges", cleaned_total)
+    )
+
+
+def format_predictions(
+    scored_df, prediction_date, model_version=MODEL_VERSION
+):
+    """Formate les colonnes selon le schema Hive churn_predictions."""
+    from pyspark.sql import functions as F
+    from pyspark.sql.types import DoubleType
+
+    prob_udf = F.udf(
+        lambda v: float(v[1]) if v is not None and len(v) > 1 else 0.0,
+        DoubleType(),
+    )
+
+    with_prob = scored_df.withColumn(
+        "churn_probability", F.round(prob_udf(F.col("probability")), 4)
+    )
+    risk_expr = (
+        F.when(F.col("churn_probability") >= 0.70, F.lit("HIGH"))
+        .when(F.col("churn_probability") >= 0.40, F.lit("MEDIUM"))
+        .otherwise(F.lit("LOW"))
+    )
+
+    return with_prob.select(
+        F.lit(prediction_date).alias("prediction_date"),
+        F.col("customerID").alias("customer_id"),
+        F.col("Contract").alias("contract_type"),
+        F.col("tenure"),
+        F.col("MonthlyCharges").alias("monthly_charges"),
+        F.col("prediction").cast("int").alias("predicted_churn"),
+        F.col("churn_probability"),
+        risk_expr.alias("risk_segment"),
+        F.lit(model_version).alias("model_version"),
+    )
+
+
+def hdfs_path_exists(spark, path):
+    """Verifie l'existence d'un chemin HDFS via l'API Hadoop."""
+    sc = spark.sparkContext
+    jvm = sc._jvm
+    conf = sc._jsc.hadoopConfiguration()
+    fs = jvm.org.apache.hadoop.fs.FileSystem.get(
+        jvm.java.net.URI(path), conf
+    )
+    return fs.exists(jvm.org.apache.hadoop.fs.Path(path))
+
+
+def parse_args(argv=None):
+    """Parse les arguments CLI du job."""
+    parser = argparse.ArgumentParser(description="Job Churn Scoring")
+    parser.add_argument("--input-path", default=CHURN_DATASET_PATH)
+    parser.add_argument("--model-path", default=CHURN_MODEL_PATH)
+    parser.add_argument("--output-path", default=CHURN_PRED_PARQUET)
+    parser.add_argument("--no-hive", action="store_true")
+    return parser.parse_args(argv)
+
+
+def run_job(
+    input_path=CHURN_DATASET_PATH,
+    model_path=CHURN_MODEL_PATH,
+    output_path=CHURN_PRED_PARQUET,
+    write_hive=True,
+):
+    """Applique le modele MLlib sauvegarde aux clients actifs."""
+    from datetime import datetime
+
+    spark = create_spark_session("Job_Churn_Scoring", enable_hive=write_hive)
+    if not hdfs_path_exists(spark, model_path):
+        print(
+            "[job_churn_scoring] Modele absent ({}) : entrainement requis "
+            "au Sprint 3.".format(model_path)
+        )
+        return 0
+
+    if not hdfs_path_exists(spark, input_path):
+        print(
+            "[job_churn_scoring] Dataset absent ({}).".format(input_path)
+        )
+        return 0
+
+    from pyspark.ml import PipelineModel
+
+    raw_df = spark.read.csv(input_path, header=True, inferSchema=False)
+    features_df = prepare_client_features(raw_df)
+    model = PipelineModel.load(model_path)
+    scored_df = model.transform(features_df)
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    pred_df = format_predictions(scored_df, today)
+    save_processed_and_hive(
+        pred_df, output_path, CHURN_PRED_TABLE, write_hive=write_hive
+    )
+    count = pred_df.count()
+    print("[job_churn_scoring] {} predictions ecrites.".format(count))
+    return count
+
+
+def main():
+    """Point d'entree CLI."""
+    args = parse_args()
+    run_job(
+        input_path=args.input_path,
+        model_path=args.model_path,
+        output_path=args.output_path,
+        write_hive=not args.no_hive,
+    )
+
+
+__all__ = [
+    "classify_churn_risk",
+    "prepare_client_features",
+    "format_predictions",
+    "hdfs_path_exists",
+    "run_job",
+    "parse_args",
+    "main",
+]
+
+if __name__ == "__main__":
+    main()
