@@ -70,3 +70,6 @@ docs/captures/*
 
 # Airflow runtime logs
 airflow/logs/
+!/reports/audit-extra-summary.json
+!/reports/audit-spark-summary.json
+!/reports/uci-generalization.md
