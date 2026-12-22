@@ -26,7 +26,9 @@ from batch_utils import (  # noqa: E402
 from churn_features import prepare_client_features  # noqa: E402
 
 CHURN_DATASET_PATH = "hdfs://namenode:9000/data/ml/churn_dataset"
-CHURN_MODEL_PATH = "hdfs://namenode:9000/data/models/churn_model_v1"
+CHURN_MODEL_PATH = os.environ.get(
+    "CHURN_MODEL_PATH", "hdfs://namenode:9000/data/models/churn_model_v1"
+)
 CHURN_PRED_PARQUET = "{}/churn_predictions".format(PROCESSED_BASE_PATH)
 CHURN_PRED_TABLE = "telecom_bda.churn_predictions"
 MODEL_VERSION = "v1"
@@ -118,7 +120,10 @@ def run_job(
     scored_df = model.transform(features_df)
 
     today = datetime.now().strftime("%Y-%m-%d")
-    pred_df = format_predictions(scored_df, today)
+    version = os.path.basename(model_path.rstrip("/"))
+    if version.startswith("churn_model_"):
+        version = version[len("churn_model_"):]
+    pred_df = format_predictions(scored_df, today, model_version=version)
     pred_df.persist()
     try:
         count = pred_df.count()

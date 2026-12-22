@@ -110,3 +110,7 @@ flake8 producers spark-jobs tests
 ## Sprint 2 — Traitement batch
 
 Le [rapport de validation](reports/sprint2-validation.md) détaille les cinq jobs, les trois DAGs Airflow, le chronométrage et les tests de bout en bout avec le producteur du Sprint 1.
+
+## Sprint 3 — Streaming et MLlib
+
+[Validation et reproduction](reports/sprint3-validation.md) · [Rapport L6](docs/L6_Sprint3.pdf) · [Notebook](notebooks/churn_prediction_mllib.ipynb)

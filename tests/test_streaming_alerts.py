@@ -85,7 +85,7 @@ def test_parse_args_defaults_and_once():
     with patch.object(sys, "argv", ["job_streaming_alerts.py"]):
         args = jsa.parse_args()
         assert args.once is False
-        assert args.trigger_seconds == 2
+        assert args.trigger_seconds == 1
         assert args.overload_threshold == 500
         assert args.failure_rate == 15.0
         assert args.data_spike_mb == 1048576.0
@@ -116,120 +116,62 @@ def test_get_cdr_schema_fields():
         assert schema is not None
 
 
-def test_detect_all_anomalies_combines_four_detectors():
-    """Verifie que detect_all_anomalies chaine les 4 detecteurs CDC."""
-    mock_df = MagicMock()
-    config = {
-        "overload_threshold": 500,
-        "failure_rate_pct": 15.0,
-        "min_calls": 10,
-        "data_spike_mb": 1048576.0,
-        "latency_sec": 10800,
-    }
+def test_stateful_alerts_use_one_window_and_three_periods():
+    sql = MagicMock()
+    col = MagicMock()
+    col.__eq__.return_value = col
+    col.__gt__.return_value = col
+    col.__ge__.return_value = col
+    sql.functions.col.return_value = col
+    chain = sql.functions.when.return_value
+    chain.when.return_value = chain
+    chain.otherwise.return_value = col
+    chain.otherwise.return_value.__gt__.return_value = col
+    config = dict(overload_threshold=500, failure_rate_pct=15, min_calls=10,
+                  data_spike_mb=1048576, latency_sec=10800)
+    with patch.dict(sys.modules, {"pyspark.sql": sql}):
+        jsa.stateful_alerts(MagicMock(), MagicMock(), config)
+    sql.functions.window.assert_called_once_with("call_timestamp", "1 hour")
+    sql.functions.explode.assert_called_once()
+    sql.functions.sha2.assert_called_once()
+
+
+def test_publish_empty():
+    frame = MagicMock()
+    frame.count.return_value = 0
     with patch.dict(sys.modules, _install_fake_pyspark()):
-        res = jsa.detect_all_anomalies(mock_df, config)
-    assert res is not None
+        assert jsa.publish(frame, 5) == 0
+    frame.withColumn.assert_not_called()
+    frame.unpersist.assert_called_once()
 
 
-def test_process_microbatch_skips_empty_batch():
-    """Un micro-batch vide retourne 0 sans ecrire dans Kafka ni HDFS."""
-    mock_batch = MagicMock()
-    mock_batch.count.return_value = 0
+def test_publish_keyed_kafka_and_replayable_parquet():
+    frame = MagicMock()
+    frame.count.return_value = 6
+    out = frame.withColumn.return_value
+    sink = out.selectExpr.return_value.write
+    sink.format.return_value = sink
+    sink.option.return_value = sink
     with patch.dict(sys.modules, _install_fake_pyspark()):
-        res = jsa.process_microbatch(
-            mock_batch, 0, MagicMock(), {"overload_threshold": 500}
-        )
-    assert res == 0
-    mock_batch.join.assert_not_called()
+        assert jsa.publish(frame, 7) == 6
+    sink.save.assert_called_once()
+    sink.option.assert_any_call("topic", "network-alerts")
+    out.write.mode.assert_called_once_with("overwrite")
+    out.write.mode.return_value.parquet.assert_called_once_with(
+        jsa.ALERTS_PARQUET_PATH + "/batch_id=7")
+    frame.unpersist.assert_called_once()
 
 
-def test_process_microbatch_writes_alerts_to_kafka_and_hdfs(capsys):
-    """Un micro-batch avec alertes ecrit dans Kafka et HDFS Parquet."""
-    mock_batch = MagicMock()
-    mock_batch.count.return_value = 600
-    mock_enriched = mock_batch.join.return_value.withColumn.return_value
-    mock_alerts = MagicMock()
-    mock_alerts.count.return_value = 4
-    mock_out = mock_alerts.withColumn.return_value
-    mock_kafka_out = mock_out.select.return_value
-
-    config = {
-        "overload_threshold": 500,
-        "failure_rate_pct": 15.0,
-        "min_calls": 10,
-        "data_spike_mb": 1048576.0,
-        "latency_sec": 10800,
-    }
-
-    with patch.dict(sys.modules, _install_fake_pyspark()):
-        with patch(
-            "job_streaming_alerts.detect_all_anomalies",
-            return_value=mock_alerts,
-        ):
-            res = jsa.process_microbatch(
-                mock_batch,
-                7,
-                MagicMock(),
-                config,
-                kafka_bootstrap="kafka:9092",
-                alerts_topic="network-alerts",
-                parquet_path="/data/processed/streaming_alerts",
-            )
-
-    assert res == 4
-    mock_enriched.cache.assert_called_once()
-    mock_enriched.unpersist.assert_called_once()
-    mock_kafka_out.write.format.assert_called_once_with("kafka")
-    mock_out.write.mode.assert_called_once_with("append")
-    mock_out.write.mode.return_value.parquet.assert_called_once_with(
-        "/data/processed/streaming_alerts"
-    )
-    out = capsys.readouterr().out
-    assert "[Streaming Batch 7] cdrs=600 | alertes=4" in out
-
-
-def test_process_microbatch_no_alerts_skips_sink_writes(capsys):
-    """Si 0 alerte detectee, aucune ecriture Kafka/HDFS n'est effectuee."""
-    mock_batch = MagicMock()
-    mock_batch.count.return_value = 50
-    mock_alerts = MagicMock()
-    mock_alerts.count.return_value = 0
-
-    with patch.dict(sys.modules, _install_fake_pyspark()):
-        with patch(
-            "job_streaming_alerts.detect_all_anomalies",
-            return_value=mock_alerts,
-        ):
-            res = jsa.process_microbatch(
-                mock_batch, 1, MagicMock(), {}
-            )
-
-    assert res == 0
-    mock_alerts.withColumn.assert_not_called()
-    assert "[Streaming Batch 1] cdrs=50 | alertes=0" in capsys.readouterr().out
-
-
+@patch("job_streaming_alerts.stateful_alerts")
 @patch("job_streaming_alerts.create_spark_session")
-def test_run_streaming_once_configures_stream(mock_spark_fn):
-    """run_streaming(--once) configure readStream Kafka et trigger once."""
-    mock_spark = MagicMock()
-    mock_spark_fn.return_value = mock_spark
-    mock_query = (
-        mock_spark.readStream.format.return_value.option.return_value
-        .option.return_value.option.return_value.option.return_value
-        .load.return_value.select.return_value.select.return_value
-        .filter.return_value.withColumn.return_value
-        .withWatermark.return_value.writeStream.option.return_value
-        .foreachBatch.return_value.trigger.return_value.start.return_value
-    )
-
-    with patch.object(
-        sys, "argv", ["job_streaming_alerts.py", "--once"]
-    ):
+def test_run_streaming_once_configures_stream(session, alerts):
+    with patch.object(sys, "argv", ["streaming", "--once"]):
         with patch.dict(sys.modules, _install_fake_pyspark()):
             jsa.main()
-
-    mock_spark_fn.assert_called_once_with(
-        "Streaming_Network_Alerts", enable_hive=False, shuffle_partitions=4
-    )
-    mock_query.awaitTermination.assert_called_once()
+    writer = alerts.return_value.writeStream
+    writer.outputMode.assert_called_once_with("update")
+    opt = writer.outputMode.return_value.option
+    opt.assert_called_once_with("checkpointLocation", jsa.CHECKPOINT_PATH)
+    handler = opt.return_value.foreachBatch
+    handler.assert_called_once_with(jsa.publish)
+    handler.return_value.trigger.assert_called_once_with(once=True)

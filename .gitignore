@@ -20,6 +20,10 @@ data/
 /reports/*
 !/reports/sprint1-validation.md
 !/reports/sprint2-validation.md
+!/reports/sprint3-validation.md
+!/reports/s3-metrics.json
+!/reports/s3-catboost.json
+!/reports/s3-benchmark.json
 spark-warehouse/
 metastore_db/
 derby.log
@@ -48,6 +52,7 @@ htmlcov/
 docs/*
 !docs/README.md
 !docs/L2_Sprint1.pdf
+!docs/L6_Sprint3.pdf
 !docs/L2_Sprint1.drawio
 !docs/architecture-telecom-bda.drawio
 !docs/captures/
