@@ -1,4 +1,7 @@
 networks:
+  hive3net:
+    name: telecom-bda-hive3
+    internal: true
   telecom-net:
     driver: bridge
 
@@ -6,9 +9,11 @@ volumes:
   namenode_data:
   datanode_data:
   datanode2_data:
-  hive_pg_data:
+  hive3_pg_data:
   zookeeper_data:
   zookeeper_log:
+  kafka2_data:
+  kafka3_data:
   kafka_data:
   airflow_pg_data:
 
@@ -99,59 +104,64 @@ services:
   # 3. COUCHE HIVE (Entrepôt de données SQL)
   # ==========================================
   hive-metastore-postgresql:
-    image: bde2020/hive-metastore-postgresql:2.3.0
+    image: postgres:13-alpine
     container_name: hive-metastore-postgresql
-    hostname: hive-metastore-postgresql
-    restart: always
-    networks:
-      - telecom-net
+    restart: unless-stopped
+    networks: [telecom-net]
+    environment:
+      POSTGRES_DB: metastore
+      POSTGRES_USER: hive
+      POSTGRES_PASSWORD: ${HIVE3_PASSWORD:?Set HIVE3_PASSWORD in .env}
     volumes:
-      - hive_pg_data:/var/lib/postgresql/data
-
+      - hive3_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hive -d metastore"]
+      interval: 5s
+      retries: 20
   hive-metastore:
-    image: bde2020/hive:2.3.2-postgresql-metastore
-    container_name: hive-metastore
     hostname: hive-metastore
-    restart: always
-    command: /opt/hive/bin/hive --service metastore
-    ports:
-      - "9083:9083"
+    container_name: hive-metastore
+    image: apache/hive:3.1.3
+    restart: unless-stopped
     networks:
-      - telecom-net
-    env_file:
-      - hadoop.env
+      telecom-net: {}
+      hive3net:
+        aliases: [hive3-thrift]
     environment:
-      - SERVICE_PRECONDITION=namenode:9870 datanode:9864 hive-metastore-postgresql:5432
-      - HIVE_SITE_CONF_javax_jdo_option_ConnectionURL=jdbc:postgresql://hive-metastore-postgresql/metastore
-      - HIVE_SITE_CONF_javax_jdo_option_ConnectionDriverName=org.postgresql.Driver
-      - HIVE_SITE_CONF_javax_jdo_option_ConnectionUserName=hive
-      - HIVE_SITE_CONF_javax_jdo_option_ConnectionPassword=hive
-      - HIVE_SITE_CONF_hive_metastore_uris=thrift://hive-metastore:9083
-      - HIVE_SITE_CONF_hive_metastore_warehouse_dir=/user/hive/warehouse
+      HIVE3_PASSWORD: ${HIVE3_PASSWORD}
+      HIVE3_DB: hive-metastore-postgresql
+      HADOOP_USER_NAME: root
     depends_on:
-      - namenode
-      - hive-metastore-postgresql
-
-  hive-server:
-    image: bde2020/hive:2.3.2-postgresql-metastore
-    container_name: hive-server
-    hostname: hive-server
-    restart: always
-    command: /opt/hive/bin/hive --service hiveserver2
-    ports:
-      - "10000:10000" # JDBC / Beeline
-      - "10002:10002" # Web UI Hive
-    networks:
-      - telecom-net
-    env_file:
-      - hadoop.env
-    environment:
-      - SERVICE_PRECONDITION=hive-metastore:9083
-      - HIVE_SITE_CONF_hive_metastore_uris=thrift://hive-metastore:9083
+      hive-metastore-postgresql:
+        condition: service_healthy
     volumes:
-      - ./sql/hive:/opt/hive/scripts
+      - ./infrastructure/hive/start.sh:/start.sh:ro
+      - ./infrastructure/hive/core-site.xml:/opt/hive/conf/core-site.xml:ro
+    entrypoint: ["bash", "/start.sh"]
+    command: ["metastore"]
+    ports: ["127.0.0.1:9083:9083"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/localhost/9083"]
+      interval: 5s
+      retries: 24
+  hive-server:
+    hostname: hive-server
+    container_name: hive-server
+    image: apache/hive:3.1.3
+    restart: unless-stopped
+    networks: [telecom-net, hive3net]
+    environment:
+      HADOOP_USER_NAME: root
+    ports: ["127.0.0.1:10000:10000", "127.0.0.1:10002:10002"]
     depends_on:
-      - hive-metastore
+      hive-metastore:
+        condition: service_healthy
+    volumes:
+      - ./infrastructure/hive/start.sh:/start.sh:ro
+      - ./infrastructure/hive/core-site.xml:/opt/hive/conf/core-site.xml:ro
+      - ./sql/hive:/opt/hive/scripts:ro
+    entrypoint: ["bash", "/start.sh"]
+    command: ["hiveserver2"]
 
   # ==========================================
   # 4. COUCHE KAFKA (Ingestion temps réel persistante)
@@ -177,26 +187,100 @@ services:
     networks:
       - telecom-net
     ports:
-      - "29092:29092" # Port externe (WSL2 / Windows)
+      - "127.0.0.1:29092:29092" # Port externe (WSL2 / Windows)
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://127.0.0.1:29092
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
     depends_on:
       - zookeeper
     volumes:
       - kafka_data:/var/lib/kafka/data
       - ./infrastructure/kafka:/opt/scripts
 
+  kafka2:
+    image: confluentinc/cp-kafka:7.3.0
+    container_name: kafka2
+    hostname: kafka2
+    restart: always
+    networks:
+      - telecom-net
+    ports:
+      - "127.0.0.1:29093:29093" # Port externe (WSL2 / Windows)
+    environment:
+      KAFKA_BROKER_ID: 2
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka2:9092,PLAINTEXT_HOST://127.0.0.1:29093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    depends_on:
+      - zookeeper
+    volumes:
+      - kafka2_data:/var/lib/kafka/data
+      - ./infrastructure/kafka:/opt/scripts
+
+  kafka3:
+    image: confluentinc/cp-kafka:7.3.0
+    container_name: kafka3
+    hostname: kafka3
+    restart: always
+    networks:
+      - telecom-net
+    ports:
+      - "127.0.0.1:29094:29094" # Port externe (WSL2 / Windows)
+    environment:
+      KAFKA_BROKER_ID: 3
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka3:9092,PLAINTEXT_HOST://127.0.0.1:29094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    depends_on:
+      - zookeeper
+    volumes:
+      - kafka3_data:/var/lib/kafka/data
+      - ./infrastructure/kafka:/opt/scripts
+
   # ==========================================
+  # Availability history, independent of the Airflow scheduler.
+  monitoring:
+    image: telecom-bda/spark-master:3.0.0
+    build:
+      context: ./infrastructure/spark
+      dockerfile: Dockerfile.master
+    networks: [telecom-net]
+    restart: unless-stopped
+    entrypoint: ["python3", "-u", "/monitor.py"]
+    volumes:
+      - ./scripts/availability.py:/monitor.py:ro
+      - ./reports/monitoring:/history
+
   # 5. COUCHE SPARK (Traitement Batch, Streaming et ML)
   # ==========================================
   spark-master:
-    image: bde2020/spark-master:3.0.0-hadoop3.2
+    build:
+      context: ./infrastructure/spark
+      dockerfile: Dockerfile.master
+    image: telecom-bda/spark-master:3.0.0
     container_name: spark-master
     hostname: spark-master
     networks:
@@ -210,7 +294,10 @@ services:
       - ./spark-jobs:/opt/spark-jobs
 
   spark-worker:
-    image: bde2020/spark-worker:3.0.0-hadoop3.2
+    build:
+      context: ./infrastructure/spark
+      dockerfile: Dockerfile.worker
+    image: telecom-bda/spark-worker:3.0.0
     container_name: spark-worker
     hostname: spark-worker
     networks:
@@ -221,6 +308,27 @@ services:
       - hadoop.env
     depends_on:
       - spark-master
+
+  jupyter:
+    build: ./infrastructure/jupyter
+    image: telecom-bda/jupyter-pyspark:3.0.0
+    container_name: jupyter
+    hostname: jupyter
+    restart: always
+    networks:
+      - telecom-net
+    ports:
+      - "8888:8888" # Web UI Jupyter Notebook
+    env_file:
+      - hadoop.env
+    environment:
+      - JUPYTER_TOKEN=${JUPYTER_TOKEN}
+    volumes:
+      - ./notebooks:/workspace/notebooks
+      - ./spark-jobs:/opt/spark-jobs
+    depends_on:
+      - spark-master
+      - namenode
 
   # ==========================================
   # 6. COUCHE ORCHESTRATION (Apache Airflow 2.x)

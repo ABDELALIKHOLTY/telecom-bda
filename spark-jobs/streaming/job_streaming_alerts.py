@@ -27,7 +27,7 @@ from batch_utils import (  # noqa: E402
     create_spark_session,
 )
 
-KAFKA_BOOTSTRAP = "kafka:9092"
+KAFKA_BOOTSTRAP = "kafka:9092,kafka2:9092,kafka3:9092"
 TOPIC_CDR = "cdr-events"
 TOPIC_ALERTS = "network-alerts"
 ALERTS_PARQUET_PATH = (

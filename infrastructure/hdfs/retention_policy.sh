@@ -1,16 +1,21 @@
 #!/bin/bash
-# Politique de retention HDFS : Chaud (0-30j, rep=2) -> Tiede (31-90j, rep=2) -> Froid (>90j, rep=1)
+# Politique de retention HDFS : Chaud (0-30j, rep=2) -> Tiede (31-90j, rep=2) -> Froid (>90j, rep=2)
 # Conformite Cahier des Charges §2.3 (BF2)
-set -e
+set -eo pipefail
+ROOT=/data
+if [[ -n "${AUDIT_RUN:-}" ]]; then
+  [[ "$AUDIT_RUN" =~ ^s1-[0-9]{14}$ ]] || exit 2
+  ROOT="/tmp/$AUDIT_RUN/retention"
+fi
 
 WARM_DAYS=${1:-30}
 COLD_DAYS=${2:-90}
 NOW_EPOCH=$(date +%s)
 
-echo "Politique active : Chaud <= ${WARM_DAYS}j (rep=2) | Tiede <= ${COLD_DAYS}j (rep=2) | Froid > ${COLD_DAYS}j (rep=1)"
+echo "Politique active : Chaud <= ${WARM_DAYS}j (rep=2) | Tiede <= ${COLD_DAYS}j (rep=2) | Froid > ${COLD_DAYS}j (rep=2)"
 
 # 1. Chaud -> Tiede
-raw_dirs=$(hdfs dfs -ls -d /data/raw/cdr/year=*/month=*/day=* 2>/dev/null | awk '{print $NF}' || true)
+raw_dirs=$(hdfs dfs -ls -d ${ROOT}/raw/cdr/year=*/month=*/day=* 2>/dev/null | awk '{print $NF}' || true)
 for dir in $raw_dirs; do
   y=$(echo "$dir" | sed -n 's/.*year=\([0-9]*\).*/\1/p')
   m=$(echo "$dir" | sed -n 's/.*month=\([0-9]*\).*/\1/p')
@@ -21,15 +26,16 @@ for dir in $raw_dirs; do
   age_days=$(( (NOW_EPOCH - part_epoch) / 86400 ))
 
   if [ "$age_days" -gt "$WARM_DAYS" ]; then
-    target="/data/archive/warm/year=${y}/month=${m}"
+    target="${ROOT}/archive/warm/year=${y}/month=${m}"
     hdfs dfs -mkdir -p "$target"
+    hdfs dfs -setrep 2 "$dir"
     hdfs dfs -mv "$dir" "$target/"
     echo "[WARM] Partition ${y}-${m}-${d} (${age_days}j) deplacee vers $target"
   fi
 done
 
-# 2. Tiede -> Froid (passage en replication=1)
-warm_dirs=$(hdfs dfs -ls -d /data/archive/warm/year=*/month=*/day=* 2>/dev/null | awk '{print $NF}' || true)
+# 2. Tiede -> Froid (passage en replication=2)
+warm_dirs=$(hdfs dfs -ls -d ${ROOT}/archive/warm/year=*/month=*/day=* 2>/dev/null | awk '{print $NF}' || true)
 for dir in $warm_dirs; do
   y=$(echo "$dir" | sed -n 's/.*year=\([0-9]*\).*/\1/p')
   m=$(echo "$dir" | sed -n 's/.*month=\([0-9]*\).*/\1/p')
@@ -40,11 +46,11 @@ for dir in $warm_dirs; do
   age_days=$(( (NOW_EPOCH - part_epoch) / 86400 ))
 
   if [ "$age_days" -gt "$COLD_DAYS" ]; then
-    target="/data/archive/cold/year=${y}/month=${m}"
+    target="${ROOT}/archive/cold/year=${y}/month=${m}"
     hdfs dfs -mkdir -p "$target"
+    hdfs dfs -setrep 2 "$dir"
     hdfs dfs -mv "$dir" "$target/"
-    hdfs dfs -setrep -R 1 "${target}/day=${d}"
-    echo "[COLD] Partition ${y}-${m}-${d} (${age_days}j) archivee avec replication=1"
+    echo "[COLD] Partition ${y}-${m}-${d} (${age_days}j) archivee avec replication=2"
   fi
 done
 

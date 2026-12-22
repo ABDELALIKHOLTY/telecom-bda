@@ -18,7 +18,7 @@ MAX_DATA_MB = 10000.0
 VALID_CALL_TYPES = ("VOICE", "DATA", "SMS")
 VALID_STATUSES = ("SUCCESS", "FAILED", "DROPPED")
 
-KAFKA_BROKERS = "kafka:9092"
+KAFKA_BROKERS = "kafka:9092,kafka2:9092,kafka3:9092"
 KAFKA_TOPIC = "cdr-events"
 RAW_OUTPUT_PATH = "hdfs://namenode:9000/data/raw/cdr"
 REJECTED_OUTPUT_PATH = "hdfs://namenode:9000/data/rejected/cdr"
@@ -116,6 +116,17 @@ def split_valid_and_rejected(df):
     return df.filter(is_valid), df.filter(~is_valid)
 
 
+def missing_counts(df):
+    """Count null and blank fields before filtering, including bad JSON."""
+    from pyspark.sql import functions as F
+
+    fields = ("caller_msisdn", "callee_msisdn", "call_start")
+    return df.agg(*[
+        F.count(F.when(F.col(k).isNull() | (F.trim(k) == ""), 1)).alias(k)
+        for k in fields
+    ]).first().asDict()
+
+
 def process_batch(
     batch_df,
     batch_id,
@@ -129,6 +140,12 @@ def process_batch(
         valid_count = valid_df.count()
         rejected_count = rejected_df.count()
 
+        total = valid_count + rejected_count
+        if total:
+            for field, count in sorted(missing_counts(batch_df).items()):
+                print("quality {} missing={}/{} ({:.4f}%) {}".format(
+                    field, count, total, 100.0 * count / total,
+                    "PASS" if count * 100 < total * 2 else "FAIL"))
         if valid_count > 0:
             (
                 valid_df.write.mode("append")

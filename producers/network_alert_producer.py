@@ -9,7 +9,7 @@ from datetime import datetime
 from kafka import KafkaProducer
 
 TOPIC_NAME = "network-alerts"
-BOOTSTRAP_SERVERS = "localhost:29092"
+BOOTSTRAP_SERVERS = "127.0.0.1:29092,127.0.0.1:29093,127.0.0.1:29094"
 ALERT_TYPES = (
     "CELL_OVERLOAD",      # Surcharge de cellule
     "HIGH_FAILURE_RATE",  # Taux d'echec eleve
@@ -22,7 +22,9 @@ SEVERITIES = ("WARNING", "CRITICAL")
 def create_producer(bootstrap_servers=BOOTSTRAP_SERVERS):
     """Instancie le KafkaProducer (evite la connexion a l'import)."""
     return KafkaProducer(
-        bootstrap_servers=[bootstrap_servers],
+        bootstrap_servers=bootstrap_servers.split(","),
+        acks="all",
+        enable_idempotence=True,
         value_serializer=lambda v: json.dumps(v).encode("utf-8"),
     )
 

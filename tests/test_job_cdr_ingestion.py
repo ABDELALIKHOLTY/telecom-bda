@@ -66,7 +66,8 @@ def test_parse_args_default_and_once():
 
 
 @patch("job_cdr_ingestion.split_valid_and_rejected")
-def test_process_batch_writes_valid_and_rejected(mock_split):
+@patch("job_cdr_ingestion.missing_counts", return_value={"call_start": 1})
+def test_process_batch_writes_valid_and_rejected(mock_missing, mock_split):
     """Ecrit les valides en Parquet et isole les rejets."""
     batch_df = MagicMock()
     valid_df = MagicMock()

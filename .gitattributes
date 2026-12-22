@@ -1,0 +1,5 @@
+infrastructure/kafka/*.sh text eol=lf
+infrastructure/hdfs/*.sh text eol=lf
+infrastructure/hive/*.sh text eol=lf
+*.pdf binary
+*.png binary
