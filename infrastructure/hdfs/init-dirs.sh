@@ -3,15 +3,7 @@
 set -e
 
 echo "=== 1. Creation des groupes et comptes de test ==="
-groupadd -f data_engineer
-groupadd -f data_scientist
-groupadd -f data_analyst
-
-id -u eng_user >/dev/null 2>&1 || useradd -M -g data_engineer eng_user
-id -u sci_user >/dev/null 2>&1 || useradd -M -g data_scientist sci_user
-id -u ana_user >/dev/null 2>&1 || useradd -M -g data_analyst ana_user
-
-hdfs dfsadmin -refreshUserToGroupsMappings
+bash /opt/scripts/roles.sh
 
 echo "=== 2. Creation de l'arborescence HDFS TelecomBDA ==="
 hdfs dfs -mkdir -p /data/raw/cdr
@@ -31,7 +23,8 @@ hdfs dfs -rm -r -f /data/raw/cdr/year=__HIVE_DEFAULT_PARTITION__ || true
 echo "=== 4. Permissions de base ==="
 hdfs dfs -chmod 755 /data
 hdfs dfs -chmod 770 /data/raw /data/raw/cdr /data/processed /data/processed/cdr_aggregated /data/ml /data/ml/churn_dataset /data/models /data/rejected /data/rejected/cdr /data/archive /data/archive/warm /data/archive/cold
-hdfs dfs -chmod -R 777 /tmp/checkpoints /tmp/hadoop-yarn /user/hive/warehouse
+hdfs dfs -chmod 770 /tmp/checkpoints /user/hive/warehouse
+hdfs dfs -chmod 1777 /tmp/hadoop-yarn
 
 echo "=== 5. Application des HDFS ACL (1 chemin par commande) ==="
 # /data/raw et /data/processed : Engineer (rwx), Scientist (r-x), Analyst (r-x)

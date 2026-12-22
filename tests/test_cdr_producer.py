@@ -4,6 +4,8 @@ import re
 import sys
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from producers import cdr_producer as cp
 
 
@@ -91,6 +93,8 @@ def test_create_producer_serializes_json(mock_kafka_cls):
     cp.create_producer("kafka:9092")
     mock_kafka_cls.assert_called_once()
     kwargs = mock_kafka_cls.call_args.kwargs
+    assert kwargs["acks"] == "all"
+    assert kwargs["enable_idempotence"]
     assert kwargs["bootstrap_servers"] == ["kafka:9092"]
     assert kwargs["value_serializer"]({"ok": True}) == b'{"ok": true}'
 
@@ -126,3 +130,19 @@ def test_main_sends_and_closes_producer(
     assert mock_producer.send.call_count >= 10
     mock_producer.close.assert_called_once()
     assert mock_sleep.call_count == 2
+
+
+def test_slow_confirmation_counts_real_time():
+    producer = MagicMock()
+    with patch.object(cp.time, "perf_counter", side_effect=[0, 65, 65, 65]), \
+            patch.object(cp.time, "sleep"):
+        count, _, elapsed, windows = cp.produce(producer, 1, 1, 0)
+    assert (count, elapsed, windows) == (1, 65, {1: 1})
+    producer.send.return_value.get.assert_called_with(timeout=30)
+
+
+def test_broker_error_is_not_success():
+    producer = MagicMock()
+    producer.send.return_value.get.side_effect = TimeoutError
+    with pytest.raises(TimeoutError):
+        cp.produce(producer, 1, 1, 0)

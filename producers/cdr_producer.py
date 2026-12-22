@@ -13,7 +13,7 @@ fake = Faker("fr_FR")
 
 TOPIC_CDR = "cdr-events"
 TOPIC_BILLING = "billing-events"
-BOOTSTRAP_SERVERS = "localhost:29092"
+BOOTSTRAP_SERVERS = "127.0.0.1:29092,127.0.0.1:29093,127.0.0.1:29094"
 DEFAULT_RATE = 170  # 170 msg/s = 10 200 msg/min (>= 10 000 msg/min BF1)
 
 
@@ -83,7 +83,9 @@ def generate_billing_event(cdr):
 def create_producer(bootstrap_servers=BOOTSTRAP_SERVERS):
     """Instancie le KafkaProducer (evite la connexion a l'import)."""
     return KafkaProducer(
-        bootstrap_servers=[bootstrap_servers],
+        bootstrap_servers=bootstrap_servers.split(","),
+        acks="all",
+        enable_idempotence=True,
         value_serializer=lambda v: json.dumps(v).encode("utf-8"),
     )
 
@@ -114,51 +116,57 @@ def parse_args():
     return parser.parse_args()
 
 
+def produce(producer, rate, duration, noise_rate, cdr_topic=TOPIC_CDR,
+            billing_topic=TOPIC_BILLING):
+    """Count broker acknowledgements in real elapsed minute windows."""
+    if rate <= 0 or duration < 0 or not 0 <= noise_rate <= 1:
+        raise ValueError("Invalid rate, duration or noise rate")
+    started = time.perf_counter()
+    confirmed = billed = tick = 0
+    minutes = {}
+    while not duration or tick < duration:
+        pending = []
+        bills = []
+        for _ in range(rate):
+            noisy = random.random() < noise_rate
+            cdr = generate_cdr(inject_noise=noisy)
+            pending.append(producer.send(cdr_topic, cdr))
+            if not noisy and cdr["status"] == "SUCCESS":
+                bills.append(producer.send(
+                    billing_topic, generate_billing_event(cdr)
+                ))
+        producer.flush(timeout=30)
+        for future in pending:
+            future.get(timeout=30)
+            minute = int((time.perf_counter() - started) // 60)
+            minutes[minute] = minutes.get(minute, 0) + 1
+            confirmed += 1
+        for future in bills:
+            future.get(timeout=30)
+            billed += 1
+        tick += 1
+        elapsed = time.perf_counter() - started
+        if tick % 10 == 0:
+            print("CDR confirmed={} billing={} elapsed={:.2f}s".format(
+                confirmed, billed, elapsed), flush=True)
+        time.sleep(max(0, tick - elapsed))
+    elapsed = time.perf_counter() - started
+    return confirmed, billed, elapsed, minutes
+
+
 def main():
-    """Lance l'envoi vers cdr-events et billing-events."""
     args = parse_args()
     producer = create_producer()
-
-    print(
-        f"Demarrage du simulateur CDR ({args.rate} msg/s = "
-        f"{args.rate * 60} msg/min)..."
-    )
-    count_cdr = 0
-    count_billing = 0
-    seconds = 0
-
     try:
-        while args.duration == 0 or seconds < args.duration:
-            start_time = time.time()
-
-            for _ in range(args.rate):
-                is_noisy = random.random() < args.noise_rate
-                cdr = generate_cdr(inject_noise=is_noisy)
-                producer.send(TOPIC_CDR, cdr)
-                count_cdr += 1
-
-                if not is_noisy and cdr["status"] == "SUCCESS":
-                    billing = generate_billing_event(cdr)
-                    producer.send(TOPIC_BILLING, billing)
-                    count_billing += 1
-
-            producer.flush()
-            seconds += 1
-
-            if seconds % 2 == 0 or seconds == args.duration:
-                now = datetime.now().strftime("%H:%M:%S")
-                print(
-                    f"[{now}] {count_cdr} CDR | "
-                    f"{count_billing} billing envoyes ({seconds}s)"
-                )
-
-            elapsed = time.time() - start_time
-            time.sleep(max(0.0, 1.0 - elapsed))
+        count, bills, seconds, windows = produce(
+            producer, args.rate, args.duration, args.noise_rate)
+        print("Confirmed CDR={} billing={} elapsed={:.3f}s "
+              "CDR/min={:.2f} windows={}".format(
+                  count, bills, seconds, count * 60 / seconds, windows))
     except KeyboardInterrupt:
-        print("\nArret du simulateur.")
+        print("Interrupted")
     finally:
         producer.close()
-        print(f"Total : {count_cdr} CDR, {count_billing} billing.")
 
 
 if __name__ == "__main__":

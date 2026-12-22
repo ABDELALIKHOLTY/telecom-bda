@@ -1,0 +1,21 @@
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    hostname: namenode
+    environment:
+      CLUSTER_NAME: audit
+      CORE_CONF_fs_defaultFS: hdfs://namenode:9000
+      HDFS_CONF_dfs_replication: "2"
+      HDFS_CONF_dfs_namenode_heartbeat_recheck___interval: "5000"
+  dn1: &worker
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    environment:
+      CORE_CONF_fs_defaultFS: hdfs://namenode:9000
+      HDFS_CONF_dfs_heartbeat_interval: "1"
+  dn2: *worker
+  dn3:
+    <<: *worker
+    profiles: [scale]
+networks:
+  default:
+    internal: true

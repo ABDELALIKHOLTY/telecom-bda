@@ -35,6 +35,8 @@ def test_create_producer_configures_serializer(mock_kafka_cls):
     nap.create_producer("kafka:9092")
     mock_kafka_cls.assert_called_once()
     kwargs = mock_kafka_cls.call_args.kwargs
+    assert kwargs["acks"] == "all"
+    assert kwargs["enable_idempotence"]
     assert kwargs["bootstrap_servers"] == ["kafka:9092"]
     assert kwargs["value_serializer"]({"a": 1}) == b'{"a": 1}'
 
