@@ -44,7 +44,7 @@ with DAG(
     check_hive_cdr_raw = BashOperator(
         task_id="check_hive_cdr_raw",
         bash_command=build_beeline_cmd(
-            "SELECT COUNT(*) AS total_raw FROM telecom_bda.cdr_raw;"
+            "SELECT assert_true(COUNT(*)>0) FROM telecom_bda.cdr_raw;"
         ),
     )
 

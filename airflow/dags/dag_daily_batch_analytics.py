@@ -37,8 +37,8 @@ with DAG(
     verify_daily_hive_tables = BashOperator(
         task_id="verify_daily_hive_tables",
         bash_command=build_beeline_cmd(
-            "SELECT COUNT(*) AS n_kpi FROM telecom_bda.cdr_daily_kpi; "
-            "SELECT COUNT(*) AS n_cells FROM telecom_bda.cell_performance;"
+            "SELECT assert_true(COUNT(*)>0) FROM telecom_bda.cdr_daily_kpi; "
+            "SELECT assert_true(COUNT(*)>0) FROM telecom_bda.cell_performance;"
         ),
     )
 

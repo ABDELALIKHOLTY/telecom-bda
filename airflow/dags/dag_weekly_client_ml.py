@@ -37,8 +37,9 @@ with DAG(
     verify_weekly_hive_tables = BashOperator(
         task_id="verify_weekly_hive_tables",
         bash_command=build_beeline_cmd(
-            "SELECT COUNT(*) AS n_top FROM telecom_bda.top_clients; "
-            "SELECT COUNT(*) AS n_churn FROM telecom_bda.churn_predictions;"
+            "SELECT assert_true(COUNT(*)>0) FROM telecom_bda.top_clients; "
+            "SELECT assert_true(COUNT(*)>0) FROM "
+            "telecom_bda.churn_predictions;"
         ),
     )
 

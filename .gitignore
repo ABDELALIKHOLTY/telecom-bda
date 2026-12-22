@@ -19,6 +19,7 @@ data/
 *.log
 /reports/*
 !/reports/sprint1-validation.md
+!/reports/sprint2-validation.md
 spark-warehouse/
 metastore_db/
 derby.log

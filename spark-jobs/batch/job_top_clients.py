@@ -39,6 +39,8 @@ def compute_top_clients(cdr_df, cells_df, top_n=TOP_LIMIT):
         .otherwise(F.lit(0.15))
     )
 
+    # Thursday determines the ISO week-year, including New Year.
+    monday = F.to_date(F.date_trunc("week", F.col("call_timestamp")))
     enriched = (
         cdr_df.join(
             F.broadcast(cells_df.select("cell_id", "zone")),
@@ -48,7 +50,7 @@ def compute_top_clients(cdr_df, cells_df, top_n=TOP_LIMIT):
         .withColumn(
             "report_week",
             F.concat(
-                F.year(F.col("call_timestamp")),
+                F.year(F.date_add(monday, 3)),
                 F.lit("-W"),
                 F.lpad(
                     F.weekofyear(F.col("call_timestamp")).cast("string"),
@@ -58,11 +60,19 @@ def compute_top_clients(cdr_df, cells_df, top_n=TOP_LIMIT):
             ),
         )
         .withColumn("zone", F.coalesce(F.col("zone"), F.lit("Inconnue")))
-        .withColumn("revenue_mad", revenue_expr)
+        .withColumn(
+            "revenue_mad",
+            F.when(F.col("status") == "SUCCESS", revenue_expr).otherwise(0.0),
+        )
+        .withColumn("_zone_calls", F.count("*").over(
+            Window.partitionBy("report_week", "caller_msisdn", "zone")
+        ))
     )
 
     agg_df = enriched.groupBy("report_week", "caller_msisdn").agg(
-        F.first("zone").alias("primary_zone"),
+        F.max(F.struct("_zone_calls", "zone")).getField("zone").alias(
+            "primary_zone"
+        ),
         F.count("*").alias("total_calls"),
         F.sum("duration_sec").alias("total_duration_sec"),
         F.round(F.sum("data_mb"), 2).alias("total_data_mb"),
@@ -92,6 +102,7 @@ def compute_top_clients(cdr_df, cells_df, top_n=TOP_LIMIT):
         F.col("total_data_mb").desc(),
         F.col("total_duration_sec").desc(),
         F.col("estimated_revenue_mad").desc(),
+        F.col("caller_msisdn").asc(),
     )
 
     ranked = (

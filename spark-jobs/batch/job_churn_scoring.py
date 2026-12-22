@@ -8,35 +8,28 @@ ecrit les predictions dans /data/processed/ et Hive churn_predictions.
 """
 
 import argparse
+import os
+import sys
 
-from batch_utils import (
+ML_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ml"
+)
+if ML_DIR not in sys.path:
+    sys.path.insert(0, ML_DIR)
+
+from batch_utils import (  # noqa: E402
     PROCESSED_BASE_PATH,
     classify_churn_risk,
     create_spark_session,
     save_processed_and_hive,
 )
+from churn_features import prepare_client_features  # noqa: E402
 
 CHURN_DATASET_PATH = "hdfs://namenode:9000/data/ml/churn_dataset"
 CHURN_MODEL_PATH = "hdfs://namenode:9000/data/models/churn_model_v1"
 CHURN_PRED_PARQUET = "{}/churn_predictions".format(PROCESSED_BASE_PATH)
 CHURN_PRED_TABLE = "telecom_bda.churn_predictions"
 MODEL_VERSION = "v1"
-
-
-def prepare_client_features(raw_df):
-    """Nettoie TotalCharges et normalise les types avant scoring MLlib."""
-    from pyspark.sql import functions as F
-
-    cleaned_total = F.when(
-        F.trim(F.col("TotalCharges")) == "", F.lit(None).cast("double")
-    ).otherwise(F.col("TotalCharges").cast("double"))
-
-    return (
-        raw_df.withColumn("SeniorCitizen", F.col("SeniorCitizen").cast("int"))
-        .withColumn("tenure", F.col("tenure").cast("int"))
-        .withColumn("MonthlyCharges", F.col("MonthlyCharges").cast("double"))
-        .withColumn("TotalCharges", cleaned_total)
-    )
 
 
 def format_predictions(
@@ -64,7 +57,7 @@ def format_predictions(
         F.lit(prediction_date).alias("prediction_date"),
         F.col("customerID").alias("customer_id"),
         F.col("Contract").alias("contract_type"),
-        F.col("tenure"),
+        F.col("tenure").cast("int").alias("tenure"),
         F.col("MonthlyCharges").alias("monthly_charges"),
         F.col("prediction").cast("int").alias("predicted_churn"),
         F.col("churn_probability"),
@@ -105,31 +98,33 @@ def run_job(
 
     spark = create_spark_session("Job_Churn_Scoring", enable_hive=write_hive)
     if not hdfs_path_exists(spark, model_path):
-        print(
+        raise RuntimeError(
             "[job_churn_scoring] Modele absent ({}) : entrainement requis "
             "au Sprint 3.".format(model_path)
         )
-        return 0
 
     if not hdfs_path_exists(spark, input_path):
-        print(
+        raise RuntimeError(
             "[job_churn_scoring] Dataset absent ({}).".format(input_path)
         )
-        return 0
 
     from pyspark.ml import PipelineModel
 
     raw_df = spark.read.csv(input_path, header=True, inferSchema=False)
-    features_df = prepare_client_features(raw_df)
+    # In the historical dataset Churn=Yes identifies former customers.
+    active = raw_df.filter("lower(trim(Churn)) = 'no'")
+    features_df = prepare_client_features(active)
     model = PipelineModel.load(model_path)
     scored_df = model.transform(features_df)
 
     today = datetime.now().strftime("%Y-%m-%d")
     pred_df = format_predictions(scored_df, today)
+    count = pred_df.count()
+    if not count:
+        raise RuntimeError("Aucune prediction")
     save_processed_and_hive(
         pred_df, output_path, CHURN_PRED_TABLE, write_hive=write_hive
     )
-    count = pred_df.count()
     print("[job_churn_scoring] {} predictions ecrites.".format(count))
     return count
 

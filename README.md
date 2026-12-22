@@ -105,4 +105,8 @@ flake8 producers spark-jobs tests
 
 * **Hive 3.1.3** — Catalogue PostgreSQL 13, tables sur HDFS et client Spark 3.0.0. Voir le [guide Hive](docs/notes-infra.md#hive-313).
 * **Kafka 3.3** — Trois brokers sur les ports locaux 29092 à 29094, trois partitions et trois répliques par topic métier, deux répliques synchronisées nécessaires et producteurs Python idempotents avec `acks=all`. [Exploitation et migration Hive](docs/notes-infra.md#exploitation).
-* **Schéma Parquet `/data/raw/cdr` & alignement Sprint 2 (`call_timestamp`) :** En plus des 9 champs CDR du CDC (§4.1) et des colonnes de partitionnement (`year`, `month`, `day`), `job_cdr_ingestion.py` conserve la colonne parsée `call_timestamp` (`TIMESTAMP`) dans les fichiers Parquet. Lors de la création de la table externe Hive `cdr_raw` au Sprint 2, cette colonne devra être déclarée dans le DDL pour un alignement exact avec les fichiers Parquet.
+* **Schéma Parquet `/data/raw/cdr` & alignement Sprint 2 (`call_timestamp`) :** En plus des 9 champs CDR du CDC (§4.1) et des colonnes de partitionnement (`year`, `month`, `day`), `job_cdr_ingestion.py` conserve la colonne parsée `call_timestamp` (`TIMESTAMP`) dans les fichiers Parquet. La table externe Hive `cdr_raw` déclare cette colonne dans le DDL.
+
+## Sprint 2 — Traitement batch
+
+Le [rapport de validation](reports/sprint2-validation.md) détaille les cinq jobs, les trois DAGs Airflow, le chronométrage et les tests de bout en bout avec le producteur du Sprint 1.

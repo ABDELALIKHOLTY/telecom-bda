@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 import batch_utils as bu
 import benchmark_1m_cdr as bench
 import job_cell_analysis as jca
@@ -159,12 +161,8 @@ def test_job_top_clients_run_job(
 def test_job_churn_scoring_handles_missing_model(
     mock_spark_fn, mock_exists_fn, capsys
 ):
-    """Retourne 0 proprement si le modele MLlib n'est pas encore entraine."""
-    with patch.dict("sys.modules", {"pyspark.ml": MagicMock()}):
-        res = jcs.run_job(write_hive=False)
-    assert res == 0
-    captured = capsys.readouterr()
-    assert "Modele absent" in captured.out
+    with pytest.raises(RuntimeError, match="Modele absent"):
+        jcs.run_job(write_hive=False)
 
 
 @patch("job_churn_scoring.hdfs_path_exists", side_effect=[True, False])
@@ -172,11 +170,8 @@ def test_job_churn_scoring_handles_missing_model(
 def test_job_churn_scoring_handles_missing_dataset(
     mock_spark_fn, mock_exists_fn, capsys
 ):
-    """Retourne 0 proprement si le dataset client est absent."""
-    with patch.dict("sys.modules", {"pyspark.ml": MagicMock()}):
-        res = jcs.run_job(write_hive=False)
-    assert res == 0
-    assert "Dataset absent" in capsys.readouterr().out
+    with pytest.raises(RuntimeError, match="Dataset absent"):
+        jcs.run_job(write_hive=False)
 
 
 @patch("job_churn_scoring.save_processed_and_hive")
@@ -237,7 +232,12 @@ def test_benchmark_1m_cdr_run_benchmark(
     mock_spark.read.parquet.return_value.cache.return_value = mock_cdr
     mock_spark_fn.return_value = mock_spark
 
-    elapsed = bench.run_benchmark(num_rows=1000000)
+    with patch.object(bench, "verify_outputs") as verify, patch.object(
+        bench.time, "perf_counter", side_effect=[0, 400, 402, 410, 415, 420]
+    ):
+        elapsed = bench.run_benchmark(num_rows=1000000)
+    verify.assert_called_once()
+    assert elapsed == 20
 
     assert elapsed < 300.0
     mock_build_fn.assert_called_once_with(mock_spark, num_rows=1000000)
