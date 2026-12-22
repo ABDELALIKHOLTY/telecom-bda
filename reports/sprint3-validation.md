@@ -80,3 +80,5 @@ Pour la comparaison facultative, installer CatBoost 1.2.10, pandas et scikit-lea
 **Références** · [État et watermark Spark](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html), [choix du seuil en validation](https://scikit-learn.org/stable/modules/classification_threshold.html), [variables catégorielles CatBoost](https://catboost.ai/docs/en/features/categorical-features).
 
 [Annexe de décision sur les seuils et les 11 configurations](s3-seuils.md)
+
+[Extension UCI sur une autre population](uci-validation.md) · [Support L6](../docs/L6_UCI.pdf)
