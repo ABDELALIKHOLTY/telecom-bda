@@ -22,6 +22,9 @@ data/
 !/reports/sprint2-validation.md
 !/reports/sprint3-validation.md
 !/reports/s3-metrics.json
+!/reports/s3-operating-points.json
+!/reports/s3-frontier.json
+!/reports/s3-seuils.md
 !/reports/s3-catboost.json
 !/reports/s3-benchmark.json
 spark-warehouse/
@@ -53,6 +56,7 @@ docs/*
 !docs/README.md
 !docs/L2_Sprint1.pdf
 !docs/L6_Sprint3.pdf
+!docs/L6_Seuils.pdf
 !docs/L2_Sprint1.drawio
 !docs/architecture-telecom-bda.drawio
 !docs/captures/
