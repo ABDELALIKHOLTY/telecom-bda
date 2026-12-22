@@ -105,7 +105,7 @@ def save_processed_and_hive(
     if write_hive:
         df.write.mode("overwrite").insertInto(hive_table)
         spark = getattr(df, "sparkSession", None) or df.sql_ctx.sparkSession
-        spark.sql("ANALYZE TABLE {} COMPUTE STATISTICS".format(hive_table))
+        # Invalidate stale Hive counts without first scanning the new table.
         spark.sql(
             "ALTER TABLE {} UNSET TBLPROPERTIES IF EXISTS "
             "('COLUMN_STATS_ACCURATE', 'numRows', 'rawDataSize')".format(

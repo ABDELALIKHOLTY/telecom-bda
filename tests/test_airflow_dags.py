@@ -73,6 +73,9 @@ def test_dag_utils_command_builders():
     assert "sudo docker exec spark-master" in cmd_plain
     assert "/spark/bin/spark-submit" in cmd_plain
     assert "--packages" not in cmd_plain
+    assert "--master spark://spark-master:7077" in cmd_plain
+    assert "--driver-memory 640m" in cmd_plain
+    assert "--executor-memory 640m" in cmd_plain
     assert cmd_plain.endswith("/opt/spark-jobs/batch/job_daily_kpi.py")
 
     cmd_kafka = dag_utils.build_spark_submit_cmd(
@@ -185,3 +188,5 @@ def test_weekly_client_ml_dag_structure():
     )
     assert "job_top_clients.py" in mod.run_job_top_clients.bash_command
     assert "job_churn_scoring.py" in mod.run_job_churn_scoring.bash_command
+    assert "--master local[2]" in mod.run_job_churn_scoring.bash_command
+    assert "--master spark://" in mod.run_job_top_clients.bash_command

@@ -9,6 +9,7 @@ total des jobs agrégés pour valider le critere < 5 minutes (300 s).
 
 import argparse
 import time
+import uuid
 
 from batch_utils import create_spark_session, get_cell_metadata_df
 from job_cell_analysis import compute_cell_performance
@@ -26,25 +27,26 @@ def build_synthetic_cdr_df(spark, num_rows=1000000):
 
     base = spark.range(0, num_rows, numPartitions=8)
     ts_base = F.unix_timestamp(F.lit("2026-11-10 00:00:00"))
-    day_offset = (F.col("id") % F.lit(30)) * F.lit(86400)
-    sec_offset = F.col("id") % F.lit(86400)
+    day_offset = (F.floor(F.col("id") / 500) % 30) * F.lit(86400)
+    sec_offset = F.expr("pmod(hash(id), 86400)")
     call_ts = F.from_unixtime(ts_base + day_offset + sec_offset).cast(
         "timestamp"
     )
 
+    bucket = F.expr("pmod(hash(id, 73), 20)")
     call_type = (
         F.when((F.col("id") % 3) == 0, F.lit("VOICE"))
         .when((F.col("id") % 3) == 1, F.lit("DATA"))
         .otherwise(F.lit("SMS"))
     )
     status = (
-        F.when((F.col("id") % 20) == 0, F.lit("DROPPED"))
-        .when((F.col("id") % 10) == 0, F.lit("FAILED"))
+        F.when(bucket == 0, F.lit("DROPPED"))
+        .when(bucket <= 2, F.lit("FAILED"))
         .otherwise(F.lit("SUCCESS"))
     )
     cell_num = (F.col("id") % F.lit(500)) + F.lit(1)
     cell_id = F.format_string("CELL_MEK_%03d", cell_num)
-    caller = F.format_string("06%08d", F.col("id") % F.lit(25000))
+    caller = F.format_string("06%08d", F.expr("pmod(hash(id), 25000)"))
     callee = F.format_string("07%08d", (F.col("id") + 7) % F.lit(25000))
     duration = F.when(
         call_type == "VOICE", (F.col("id") % F.lit(1800)) + F.lit(10)
@@ -56,7 +58,7 @@ def build_synthetic_cdr_df(spark, num_rows=1000000):
 
     return (
         base.select(
-            F.col("id").cast("string").alias("call_id"),
+            F.expr("uuid()").alias("call_id"),
             caller.alias("caller_msisdn"),
             callee.alias("callee_msisdn"),
             F.date_format(call_ts, "yyyy-MM-dd HH:mm:ss").alias("call_start"),
@@ -84,39 +86,48 @@ def parse_args(argv=None):
 
 def run_benchmark(num_rows=1000000):
     """Execute le benchmark de generation et traitement de N CDR."""
+    if num_rows < 1:
+        raise ValueError("Positive row count required")
+    run = uuid.uuid4().hex
+    source = BENCHMARK_CDR_PATH + "/" + run
+    output = BENCHMARK_OUT_PATH + "/" + run
+    print("Benchmark ID: " + run)
     spark = create_spark_session("Benchmark_1M_CDR", enable_hive=False)
-    t_start = time.time()
+    t_start = time.perf_counter()
 
     raw_df = build_synthetic_cdr_df(spark, num_rows=num_rows)
     (
-        raw_df.write.mode("overwrite")
+        raw_df.write.mode("errorifexists")
         .partitionBy("year", "month", "day")
-        .parquet(BENCHMARK_CDR_PATH)
+        .parquet(source)
     )
-    t_gen = time.time()
+    t_gen = time.perf_counter()
 
-    cdr_df = spark.read.parquet(BENCHMARK_CDR_PATH).cache()
+    cdr_df = spark.read.parquet(source).cache()
     try:
         total_read = cdr_df.count()
+        if total_read != num_rows:
+            raise RuntimeError("Input count mismatch")
+        t_read = time.perf_counter()
         cells_df = get_cell_metadata_df(spark)
 
         kpi_df = compute_daily_kpi(cdr_df, cells_df)
-        kpi_df.write.mode("overwrite").parquet(
-            "{}/daily_kpi".format(BENCHMARK_OUT_PATH)
+        kpi_df.write.mode("errorifexists").parquet(
+            "{}/daily_kpi".format(output)
         )
-        t_kpi = time.time()
+        t_kpi = time.perf_counter()
 
         cell_df = compute_cell_performance(cdr_df, cells_df)
-        cell_df.write.mode("overwrite").parquet(
-            "{}/cell_performance".format(BENCHMARK_OUT_PATH)
+        cell_df.write.mode("errorifexists").parquet(
+            "{}/cell_performance".format(output)
         )
-        t_cell = time.time()
+        t_cell = time.perf_counter()
 
         top_df = compute_top_clients(cdr_df, cells_df)
-        top_df.write.mode("overwrite").parquet(
-            "{}/top_clients".format(BENCHMARK_OUT_PATH)
+        top_df.write.mode("errorifexists").parquet(
+            "{}/top_clients".format(output)
         )
-        t_end = time.time()
+        t_end = time.perf_counter()
     finally:
         cdr_df.unpersist()
 
@@ -126,7 +137,8 @@ def run_benchmark(num_rows=1000000):
     print("Generation Parquet (30j, 500 cellules) : {:.2f} s".format(
         t_gen - t_start
     ))
-    print("job_daily_kpi      : {:.2f} s".format(t_kpi - t_gen))
+    print("Lecture + cache : {:.2f} s".format(t_read - t_gen))
+    print("job_daily_kpi      : {:.2f} s".format(t_kpi - t_read))
     print("job_cell_analysis  : {:.2f} s".format(t_cell - t_kpi))
     print("job_top_clients    : {:.2f} s".format(t_end - t_cell))
     print("Total traitement Batch : {:.2f} s (seuil CDC < 300 s)".format(
@@ -134,11 +146,34 @@ def run_benchmark(num_rows=1000000):
     ))
     print("Total bout-en-bout     : {:.2f} s".format(total_elapsed))
 
-    if total_elapsed >= MAX_ALLOWED_SECONDS:
-        raise RuntimeError(
-            "Benchmark trop lent : {:.2f}s >= 300s".format(total_elapsed)
-        )
-    return total_elapsed
+    if num_rows == 1000000:
+        if batch_elapsed >= MAX_ALLOWED_SECONDS:
+            raise RuntimeError("CDC limit exceeded: {:.3f}s".format(
+                batch_elapsed))
+        verify_outputs(spark, output, num_rows)
+        print("PASS CDC batch 1000000 rows in {:.3f}s".format(batch_elapsed))
+    else:
+        print("Diagnostic only: expected 1000000 rows for CDC")
+    return batch_elapsed
+
+
+def verify_outputs(spark, output, expected):
+    """Read outputs after timing, including all 500 x 30 cells."""
+    for folder in ("daily_kpi", "cell_performance"):
+        df = spark.read.parquet(output + "/" + folder)
+        total = df.groupBy().sum("total_calls").first()[0]
+        if total != expected:
+            raise RuntimeError("Invalid total for " + folder)
+        if folder == "cell_performance":
+            pairs = df.select("analysis_date", "cell_id").distinct().count()
+            if pairs != 15000:
+                raise RuntimeError("Missing cell/day pairs")
+        print("Verified {}: {} calls".format(folder, total))
+    top = spark.read.parquet(output + "/top_clients")
+    weeks = top.groupBy("report_week").count().collect()
+    if len(weeks) != 5 or any(w["count"] != 100 for w in weeks):
+        raise RuntimeError("Expected five weekly Top 100 reports")
+    print("Verified 15000 cell/day pairs and 5 weekly Top 100 reports")
 
 
 def main():

@@ -30,6 +30,7 @@ with DAG(
         bash_command=build_spark_submit_cmd(
             "job_cdr_ingestion.py",
             extra_args="--once",
+            max_cores=3,  # One task per Kafka partition.
             packages=KAFKA_SPARK_PACKAGE,
         ),
     )
@@ -44,7 +45,7 @@ with DAG(
     check_hive_cdr_raw = BashOperator(
         task_id="check_hive_cdr_raw",
         bash_command=build_beeline_cmd(
-            "SELECT COUNT(*) AS total_raw FROM telecom_bda.cdr_raw;"
+            "SELECT assert_true(COUNT(*)>0) FROM telecom_bda.cdr_raw;"
         ),
     )
 

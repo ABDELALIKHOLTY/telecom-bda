@@ -109,10 +109,11 @@ def run_job(
 ):
     """Execute le job Spark d'analyse des cellules."""
     spark = create_spark_session("Job_Cell_Analysis", enable_hive=write_hive)
-    cdr_df = spark.read.parquet(input_path).cache()
+    cdr_df = spark.read.parquet(input_path)
+    cells_df = get_cell_metadata_df(spark)
+    cell_df = compute_cell_performance(cdr_df, cells_df)
+    cell_df.persist()
     try:
-        cells_df = get_cell_metadata_df(spark)
-        cell_df = compute_cell_performance(cdr_df, cells_df)
         save_processed_and_hive(
             cell_df, output_path, CELL_PERF_TABLE, write_hive=write_hive
         )
@@ -120,7 +121,7 @@ def run_job(
         print("[job_cell_analysis] {} cellules analysees.".format(row_count))
         return row_count
     finally:
-        cdr_df.unpersist()
+        cell_df.unpersist()
 
 
 def main():

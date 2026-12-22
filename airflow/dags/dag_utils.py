@@ -36,7 +36,8 @@ def build_default_args(retries=2, retry_delay_minutes=5):
 
 
 def build_spark_submit_cmd(
-    script_name, extra_args="", packages=None, max_cores=2
+    script_name, extra_args="", packages=None, max_cores=2,
+    master=SPARK_MASTER_URL,
 ):
     """Genere la commande spark-submit executee dans le conteneur Spark."""
     pkg_flag = "--packages {} ".format(packages) if packages else ""
@@ -47,11 +48,16 @@ def build_spark_submit_cmd(
         "sudo docker exec spark-master /spark/bin/spark-submit "
         "--master {master} "
         "--total-executor-cores {cores} "
-        "--executor-memory 1g "
+        "--driver-memory 640m --executor-memory 640m "
+        "--conf spark.ui.retainedStages=50 "
+        # Short batch drivers spend much of their lifetime compiling JVM code.
+        # Keep full optimization on executors processing the actual records.
+        "--driver-java-options '-XX:TieredStopAtLevel=1 -XX:+UseSerialGC' "
+        "--conf spark.executor.extraJavaOptions=-XX:+UseSerialGC "
         "{pkg}"
         "/opt/spark-jobs/batch/{script}{args}"
     ).format(
-        master=SPARK_MASTER_URL,
+        master=master,
         cores=max_cores,
         pkg=pkg_flag,
         script=script_name,

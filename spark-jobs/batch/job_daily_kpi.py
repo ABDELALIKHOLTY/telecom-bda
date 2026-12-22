@@ -94,10 +94,11 @@ def run_job(
 ):
     """Execute le job Spark de calcul des KPIs journaliers."""
     spark = create_spark_session("Job_Daily_KPI", enable_hive=write_hive)
-    cdr_df = spark.read.parquet(input_path).cache()
+    cdr_df = spark.read.parquet(input_path)
+    cells_df = get_cell_metadata_df(spark)
+    kpi_df = compute_daily_kpi(cdr_df, cells_df)
+    kpi_df.persist()
     try:
-        cells_df = get_cell_metadata_df(spark)
-        kpi_df = compute_daily_kpi(cdr_df, cells_df)
         save_processed_and_hive(
             kpi_df, output_path, DAILY_KPI_TABLE, write_hive=write_hive
         )
@@ -105,7 +106,7 @@ def run_job(
         print("[job_daily_kpi] {} lignes KPI ecrites.".format(row_count))
         return row_count
     finally:
-        cdr_df.unpersist()
+        kpi_df.unpersist()
 
 
 def main():
