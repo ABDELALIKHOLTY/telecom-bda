@@ -196,7 +196,10 @@ services:
   # 5. COUCHE SPARK (Traitement Batch, Streaming et ML)
   # ==========================================
   spark-master:
-    image: bde2020/spark-master:3.0.0-hadoop3.2
+    build:
+      context: ./infrastructure/spark
+      dockerfile: Dockerfile.master
+    image: telecom-bda/spark-master:3.0.0
     container_name: spark-master
     hostname: spark-master
     networks:
@@ -210,7 +213,10 @@ services:
       - ./spark-jobs:/opt/spark-jobs
 
   spark-worker:
-    image: bde2020/spark-worker:3.0.0-hadoop3.2
+    build:
+      context: ./infrastructure/spark
+      dockerfile: Dockerfile.worker
+    image: telecom-bda/spark-worker:3.0.0
     container_name: spark-worker
     hostname: spark-worker
     networks:
@@ -221,6 +227,27 @@ services:
       - hadoop.env
     depends_on:
       - spark-master
+
+  jupyter:
+    build: ./infrastructure/jupyter
+    image: telecom-bda/jupyter-pyspark:3.0.0
+    container_name: jupyter
+    hostname: jupyter
+    restart: always
+    networks:
+      - telecom-net
+    ports:
+      - "8888:8888" # Web UI Jupyter Notebook
+    env_file:
+      - hadoop.env
+    environment:
+      - JUPYTER_TOKEN=${JUPYTER_TOKEN}
+    volumes:
+      - ./notebooks:/workspace/notebooks
+      - ./spark-jobs:/opt/spark-jobs
+    depends_on:
+      - spark-master
+      - namenode
 
   # ==========================================
   # 6. COUCHE ORCHESTRATION (Apache Airflow 2.x)
