@@ -55,7 +55,8 @@ def test_save_processed_and_hive_writes_both():
     mock_df.write.mode.return_value.insertInto.assert_called_once_with(
         "telecom_bda.tbl"
     )
-    assert mock_df.sparkSession.sql.call_count == 2
+    mock_df.sparkSession.sql.assert_called_once()
+    assert "UNSET TBLPROPERTIES" in mock_df.sparkSession.sql.call_args[0][0]
 
 
 def test_save_processed_and_hive_skips_hive_when_disabled():
@@ -86,10 +87,10 @@ def test_parse_args_batch_jobs():
 def test_job_daily_kpi_run_job(
     mock_spark_fn, mock_cells_fn, mock_compute_fn, mock_save_fn
 ):
-    """run_job met en cache cdr_df, calcule les KPI et libere le cache."""
+    """run_job met en cache le resultat, calcule les KPI et libere le cache."""
     mock_spark = MagicMock()
     mock_cdr = MagicMock()
-    mock_spark.read.parquet.return_value.cache.return_value = mock_cdr
+    mock_spark.read.parquet.return_value = mock_cdr
     mock_spark_fn.return_value = mock_spark
     mock_kpi = MagicMock()
     mock_kpi.count.return_value = 18
@@ -101,7 +102,8 @@ def test_job_daily_kpi_run_job(
     mock_save_fn.assert_called_once_with(
         mock_kpi, "/out", jdk.DAILY_KPI_TABLE, write_hive=True
     )
-    mock_cdr.unpersist.assert_called_once()
+    mock_kpi.persist.assert_called_once()
+    mock_kpi.unpersist.assert_called_once()
 
 
 @patch("job_cell_analysis.save_processed_and_hive")
@@ -114,7 +116,7 @@ def test_job_cell_analysis_run_job(
     """run_job calcule les performances cellules et libere le cache."""
     mock_spark = MagicMock()
     mock_cdr = MagicMock()
-    mock_spark.read.parquet.return_value.cache.return_value = mock_cdr
+    mock_spark.read.parquet.return_value = mock_cdr
     mock_spark_fn.return_value = mock_spark
     mock_cell = MagicMock()
     mock_cell.count.return_value = 500
@@ -126,7 +128,8 @@ def test_job_cell_analysis_run_job(
     mock_save_fn.assert_called_once_with(
         mock_cell, "/out", jca.CELL_PERF_TABLE, write_hive=True
     )
-    mock_cdr.unpersist.assert_called_once()
+    mock_cell.persist.assert_called_once()
+    mock_cell.unpersist.assert_called_once()
 
 
 @patch("job_top_clients.save_processed_and_hive")
@@ -139,7 +142,7 @@ def test_job_top_clients_run_job(
     """run_job calcule le Top N clients et libere le cache."""
     mock_spark = MagicMock()
     mock_cdr = MagicMock()
-    mock_spark.read.parquet.return_value.cache.return_value = mock_cdr
+    mock_spark.read.parquet.return_value = mock_cdr
     mock_spark_fn.return_value = mock_spark
     mock_top = MagicMock()
     mock_top.count.return_value = 100
@@ -153,7 +156,8 @@ def test_job_top_clients_run_job(
     mock_save_fn.assert_called_once_with(
         mock_top, "/out", jtc.TOP_CLIENTS_TABLE, write_hive=False
     )
-    mock_cdr.unpersist.assert_called_once()
+    mock_top.persist.assert_called_once()
+    mock_top.unpersist.assert_called_once()
 
 
 @patch("job_churn_scoring.hdfs_path_exists", return_value=False)

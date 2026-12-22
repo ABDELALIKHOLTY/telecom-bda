@@ -1,5 +1,5 @@
 # Run from the repository root with the Docker cluster started.
-param([switch]$UnitOnly)
+param([switch]$UnitOnly, [switch]$Serial)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 New-Item -ItemType Directory -Force -Path reports | Out-Null
@@ -19,7 +19,7 @@ function Invoke-SprintCheck {
 
 Invoke-SprintCheck @('python', '-m', 'flake8', 'producers', 'spark-jobs/batch',
     'spark-jobs/ml', 'airflow/dags', 'tests', 'scripts/audit_sprint2.py',
-    'scripts/load_million.py')
+    'scripts/load_million.py', 'scripts/compare_sprint2.py')
 Invoke-SprintCheck @('python', '-m', 'pytest', 'tests', '-q',
     '--cov=spark-jobs/batch', '--cov=spark-jobs/ml', '--cov=airflow/dags',
     '--cov=producers', '--cov-report=term-missing',
@@ -42,7 +42,9 @@ if (-not $UnitOnly) {
     Invoke-SprintCheck @('docker', 'exec', 'spark-master', '/spark/bin/spark-submit',
         '--master', 'spark://spark-master:7077', '--total-executor-cores', '2',
         '--executor-memory', '1g', "$dir/benchmark_1m_cdr.py")
-    Invoke-SprintCheck @('python', '-u', 'scripts/audit_sprint2.py')
-    Invoke-SprintCheck @('python', '-u', 'scripts/audit_sprint2.py', '--million')
+    $audit = @('python', '-u', 'scripts/audit_sprint2.py')
+    if ($Serial) { $audit += '--serial' }
+    Invoke-SprintCheck ($audit)
+    Invoke-SprintCheck ($audit + '--million')
 }
 "PASS unit_only=$UnitOnly log=$log" | Tee-Object -FilePath $log -Append

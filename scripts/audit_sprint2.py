@@ -5,7 +5,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from kafka import KafkaAdminClient
@@ -60,10 +63,31 @@ def load_cdr(topic, base, million):
     print("Kafka acknowledged 1500 valid and 15 invalid CDR", flush=True)
 
 
+def task_seconds(log):
+    """Measure first command to last DAG end, including overlap."""
+    starts, ends = [], []
+    for line in log.splitlines():
+        if "Running command:" in line:
+            target = starts
+        elif "DagRun Finished:" in line and "state=success" in line:
+            target = ends
+        else:
+            continue
+        stamp = line.split("]", 1)[0].lstrip("[")
+        target.append(datetime.fromisoformat(stamp))
+    if not starts or len(ends) != 3:
+        raise ValueError("Incomplete Airflow log")
+    elapsed = (max(ends) - min(starts)).total_seconds()
+    if elapsed <= 0:
+        raise ValueError("Invalid timestamps")
+    return elapsed
+
+
 def main():
     name = "s2_" + uuid.uuid4().hex[:12]
     stage = 0
     parser = argparse.ArgumentParser()
+    parser.add_argument("--serial", action="store_true")
     parser.add_argument("--million", action="store_true")
     parser.add_argument("--resume", nargs=2, metavar=("ID", "STEP"))
     args = parser.parse_args()
@@ -125,9 +149,13 @@ def main():
         ddl = ROOT / "sql/hive/01_create_database_tables.sql"
         hive(adapt(re.sub(r"--[^\n]*", "", ddl.read_text(encoding="utf8"))))
         load_cdr(name + "-cdr", base, args.million)
-    for index, dag in enumerate([
+
+    dags = (
         "hourly_cdr_ingestion", "daily_batch_analytics", "weekly_client_ml"
-    ], 1):
+    )
+
+    def run_dag(index):
+        dag = dags[index - 1]
         if stage <= index:
             print("Step", index, dag, flush=True)
             log = airflow("dags", "test", name + "_" + dag, "2026-12-21")
@@ -137,6 +165,25 @@ def main():
                     raise RuntimeError("Unexpected ingestion counts")
             if not re.search(r"DagRun Finished: .*state=success", log):
                 raise RuntimeError("Check Airflow log " + dag)
+            return log
+        return ""
+
+    started = time.perf_counter()
+    logs = [run_dag(1)]
+    # Both downstream DAGs read the same immutable raw input.
+    if args.serial:
+        logs.extend(run_dag(i) for i in (2, 3))
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            logs.extend(pool.map(run_dag, (2, 3)))
+    elapsed = time.perf_counter() - started
+    if stage <= 1:
+        print(f"Three DAG commands (including CLI startup): {elapsed:.3f}s")
+        seconds = task_seconds("\n".join(logs))
+        print(f"Airflow tasks: {seconds:.3f}s, margin {300-seconds:.3f}s")
+        if args.million and seconds >= 300:
+            print("WARNING: integrated Airflow run reached 300 seconds")
+        print(f"Serial={args.serial} rows={rows}", flush=True)
     # A resume must also prove that previously skipped tasks succeeded.
     status = docker(
         "exec", "airflow-scheduler", "python", "-c",

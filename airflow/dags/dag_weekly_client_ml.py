@@ -31,7 +31,11 @@ with DAG(
 
     run_job_churn_scoring = BashOperator(
         task_id="run_job_churn_scoring",
-        bash_command=build_spark_submit_cmd("job_churn_scoring.py"),
+        # The 7,043-profile file fits in one Spark JVM on the master.
+        # HDFS, Hive and the saved MLlib model remain shared.
+        bash_command=build_spark_submit_cmd(
+            "job_churn_scoring.py", master="local[2]"
+        ),
     )
 
     verify_weekly_hive_tables = BashOperator(

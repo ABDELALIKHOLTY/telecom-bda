@@ -2,6 +2,27 @@
 
 Le 22 décembre 2026, la branche locale `feature/sprint2-validation` a été testée sur le cluster Docker du Sprint 1. Le périmètre couvre BF2, BF3, les §4.2, 4.3, 6.2 et 7.2, ainsi que le livrable L4. Le cluster utilise Spark 3.0.0, Hive 3.1.3 et Airflow 2.7.3.
 
+## Optimisation du 22 décembre 2026
+
+Sur un million de CDR, l’essai final `s2_8bb2a0c2de00` a terminé les trois DAGs en **192,268 s**. La marge sur 300 s atteint **107,732 s**. Le gain mesuré face aux 290,758 s de référence atteint 98,490 s, soit 33,9 %. La mesure utilise la première commande et la fin du dernier DAG en UTC, de 17 h 05 min 07,446 s à 17 h 08 min 19,714 s. En incluant le démarrage des trois commandes Airflow, la durée monotone atteint 196,243 s. La génération Kafka et la relecture indépendante restent hors chronométrage.
+
+| Mesure | Référence | Essai final |
+|---|---:|---:|
+| Ingestion Spark | 74,46 s | 63,45 s |
+| KPI | 50,06 s | 44,68 s |
+| Cellules | 38,40 s | 47,04 s |
+| Top 100 | 54,82 s | 62,37 s |
+| Scoring | 40,45 s | 41,76 s |
+| Trois DAGs avec leurs contrôles | 290,76 s | 192,27 s |
+
+Le gain vient surtout du chevauchement des deux DAGs indépendants après ingestion. Certaines tâches individuelles ralentissent quand elles partagent le serveur. Les horaires de production restent inchangés. Pour reproduire le lancement séquentiel, utiliser `-Serial`. Les deux essais intermédiaires ont pris environ 286 et 294 s d’après les dates Airflow, avec des interruptions de la console hôte. Une seule mesure complète est disponible avec le réglage final. Elle ne garantit pas la même durée pour toute charge.
+
+Les jobs réutilisent les résultats agrégés en cache pour Parquet, Hive et les comptages. Le calcul de statistiques immédiatement invalidées a été retiré. Les tâches utilisent des JVM de 640 Mio. Les traitements CDR restent distribués et l’ingestion utilise trois cœurs. Le scoring MLlib se fait sur deux cœurs du maître Spark pour les 7 043 profils actuels. Si ce fichier grossit, réévaluer le mode local et la mémoire.
+
+La relecture confirme les 12 succès, le million d’appels et zéro anomalie sur les taux contrôlés. La comparaison multiensemble avec la référence retrouve les 4 320 KPI, 15 000 lignes cellule-jour, 500 entrées du classement et 5 174 prédictions. Huit revenus estimés ont changé après correction des arrondis. Le script `scripts/compare_sprint2.py` recalcule indépendamment les 500 montants à partir des CDR avec des fractions exactes. Tous concordent. Les autres colonnes restent identiques.
+
+Les preuves locales sont `reports/perf-3.log`, `reports/compare-3.log` et `reports/s2-20261222170921.log`. Flake8 et les 73 tests passent avec 86 % de couverture globale et au moins 74 % sur chacun des 16 modules.
+
 ## Flux testé
 
 ```mermaid
@@ -35,14 +56,14 @@ Les copies de test des DAGs utilisent un topic Kafka, des chemins HDFS, une base
 
 Le fichier historique contient 7 043 profils. L'hypothèse retenue assimile `Churn=No` à un abonnement actif. Le contrôle Hive rapproche les identifiants des scores de ceux des 5 174 profils correspondants. Une source d'abonnements en production devrait fournir le statut courant. Le modèle sauvegardé et ses transformations sont requis pour le scoring. Un modèle absent, une source manquante ou aucune prédiction font échouer le job. Les trois DAGs vérifient que leurs tables de sortie sont non vides.
 
-## Résultats et limites
+## Résultats de référence avant optimisation
 
 - 71 tests réussis. Flake8 passe sur les producteurs, les modules batch et ML, les DAGs, les tests et les deux scripts Python d'audit S2. La couverture des lignes atteint 86 % sur 16 modules. Le minimum par module atteint 73 % pour un seuil de 70 %. Les cinq jobs atteignent respectivement 78 %, 85 %, 78 %, 73 % et 87 % dans l'ordre du tableau. Les simulations unitaires sont complétées par les exécutions Docker.
 - Essai `s2_9e7939757e24` avec le producteur du Sprint 1. Les 1 500 messages valides ont été conservés et 15 messages invalides isolés. Les deux agrégats conservent les 1 500 appels. Les contrôles Hive trouvent un Top 100 complet et 5 174 prédictions. Les 12 tâches ont réussi. Aucune incohérence des compteurs ou des taux contrôlés.
 - Performance de référence `d73ad326060c464a8c6fbfd0ae3a0e52` sur un million de CDR synthétiques. Lecture et cache en 10,17 s, KPI en 4,53 s, cellules en 3,73 s et Top 100 en 8,81 s. Le total mesuré par horloge monotone est de **27,248 s**, inférieur à 300 s. Avec la génération Parquet, il atteint 68,13 s. La relecture confirme un million d'appels dans chacun des deux agrégats, 15 000 couples cellule-jour et cinq Top 100. Le seuil est strict. Un échantillon plus petit ne peut pas valider le critère.
 - Ce chronométrage mesure les trois calculs sur CDR avec leurs écritures Parquet dans une session Spark. Il exclut démarrage de Spark, Kafka, Hive, Airflow, scoring sur profils et relecture de contrôle. Le test d'intégration distinct ci-dessous permet de vérifier la chaîne complète.
 
-## Intégration sur un million de CDR
+## Intégration de référence avant optimisation
 
 L'essai `s2_e1b67e81b4da` a utilisé le générateur Spark sur 30 jours et 500 cellules pour publier les neuf champs du Sprint 1. Après l'interruption de la session hôte, le contrôle des trois partitions Kafka a trouvé 342 111, 318 950 et 338 939 messages. La reprise a démarré à l'étape 1 sans nouvelle publication. Les 12 tâches ont réussi.
 

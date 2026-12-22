@@ -27,16 +27,18 @@ def compute_top_clients(cdr_df, cells_df, top_n=TOP_LIMIT):
     from pyspark.sql import Window
     from pyspark.sql import functions as F
 
+    # Accumulate in units of 1/120 MAD so each VOICE second is exact.
+    # Round once after aggregation, independently of partition order.
     revenue_expr = (
         F.when(
             F.col("call_type") == "VOICE",
-            (F.col("duration_sec") / F.lit(60.0)) * F.lit(0.50),
+            F.col("duration_sec"),
         )
         .when(
             F.col("call_type") == "DATA",
-            F.col("data_mb") * F.lit(0.02),
+            F.col("data_mb").cast("decimal(18,8)") * 24 / 10,
         )
-        .otherwise(F.lit(0.15))
+        .otherwise(F.lit(18))
     )
 
     # Thursday determines the ISO week-year, including New Year.
@@ -61,8 +63,9 @@ def compute_top_clients(cdr_df, cells_df, top_n=TOP_LIMIT):
         )
         .withColumn("zone", F.coalesce(F.col("zone"), F.lit("Inconnue")))
         .withColumn(
-            "revenue_mad",
-            F.when(F.col("status") == "SUCCESS", revenue_expr).otherwise(0.0),
+            "revenue_units",
+            F.when(F.col("status") == "SUCCESS", revenue_expr)
+            .otherwise(0).cast("decimal(24,8)"),
         )
         .withColumn("_zone_calls", F.count("*").over(
             Window.partitionBy("report_week", "caller_msisdn", "zone")
@@ -76,7 +79,9 @@ def compute_top_clients(cdr_df, cells_df, top_n=TOP_LIMIT):
         F.count("*").alias("total_calls"),
         F.sum("duration_sec").alias("total_duration_sec"),
         F.round(F.sum("data_mb"), 2).alias("total_data_mb"),
-        F.round(F.sum("revenue_mad"), 2).alias("estimated_revenue_mad"),
+        F.round(F.sum("revenue_units") / 120, 2).cast("double").alias(
+            "estimated_revenue_mad"
+        ),
         F.sum(F.when(F.col("call_type") == "VOICE", 1).otherwise(0)).alias(
             "_voice_cnt"
         ),
@@ -142,10 +147,11 @@ def run_job(
 ):
     """Execute le job Spark du Top N clients."""
     spark = create_spark_session("Job_Top_Clients", enable_hive=write_hive)
-    cdr_df = spark.read.parquet(input_path).cache()
+    cdr_df = spark.read.parquet(input_path)
+    cells_df = get_cell_metadata_df(spark)
+    top_df = compute_top_clients(cdr_df, cells_df, top_n=top_n)
+    top_df.persist()
     try:
-        cells_df = get_cell_metadata_df(spark)
-        top_df = compute_top_clients(cdr_df, cells_df, top_n=top_n)
         save_processed_and_hive(
             top_df, output_path, TOP_CLIENTS_TABLE, write_hive=write_hive
         )
@@ -153,7 +159,7 @@ def run_job(
         print("[job_top_clients] {} clients ecrits.".format(row_count))
         return row_count
     finally:
-        cdr_df.unpersist()
+        top_df.unpersist()
 
 
 def main():

@@ -119,14 +119,18 @@ def run_job(
 
     today = datetime.now().strftime("%Y-%m-%d")
     pred_df = format_predictions(scored_df, today)
-    count = pred_df.count()
-    if not count:
-        raise RuntimeError("Aucune prediction")
-    save_processed_and_hive(
-        pred_df, output_path, CHURN_PRED_TABLE, write_hive=write_hive
-    )
-    print("[job_churn_scoring] {} predictions ecrites.".format(count))
-    return count
+    pred_df.persist()
+    try:
+        count = pred_df.count()
+        if not count:
+            raise RuntimeError("Aucune prediction")
+        save_processed_and_hive(
+            pred_df, output_path, CHURN_PRED_TABLE, write_hive=write_hive
+        )
+        print("[job_churn_scoring] {} predictions ecrites.".format(count))
+        return count
+    finally:
+        pred_df.unpersist()
 
 
 def main():

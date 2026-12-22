@@ -30,6 +30,7 @@ with DAG(
         bash_command=build_spark_submit_cmd(
             "job_cdr_ingestion.py",
             extra_args="--once",
+            max_cores=3,  # One task per Kafka partition.
             packages=KAFKA_SPARK_PACKAGE,
         ),
     )
