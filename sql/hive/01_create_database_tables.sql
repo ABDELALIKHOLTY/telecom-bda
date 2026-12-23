@@ -1,5 +1,5 @@
 -- ============================================================================
--- TelecomBDA - Creation de la base de donnees et des 6 tables Hive (Sprint 2)
+-- TelecomBDA - Creation de la base de donnees et des tables Hive (Sprint 2)
 -- Conformite Cahier des Charges : BF2 (externes + internes), §4.2, §4.3
 -- ============================================================================
 
@@ -134,6 +134,16 @@ CREATE TABLE IF NOT EXISTS churn_predictions (
     churn_probability DOUBLE,
     risk_segment      STRING,
     model_version     STRING
+)
+STORED AS PARQUET;
+
+CREATE TABLE IF NOT EXISTS uci_churn_predictions (
+    prediction_date STRING,
+    customer_id STRING,
+    predicted_churn INT,
+    churn_probability DOUBLE,
+    risk_segment STRING,
+    model_version STRING
 )
 STORED AS PARQUET;
 

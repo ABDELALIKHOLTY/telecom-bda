@@ -123,3 +123,5 @@ Le [rapport de validation](reports/sprint2-validation.md) détaille les cinq job
 ### Streaming v3 et Spark 3.5.5
 
 Le [guide de migration et de mesure](reports/streaming-v3.md) décrit le service optionnel, les fenêtres glissantes, les checkpoints et les limites du démarrage à froid.
+
+[Scoring Airflow du Sprint 3 et comparaison IBM / Iranian Churn](reports/sprint3-validation.md)

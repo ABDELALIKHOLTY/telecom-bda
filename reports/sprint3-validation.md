@@ -4,30 +4,56 @@
 
 ## Modèle retenu pour Airflow · 23 décembre 2026
 
-Le [DAG hebdomadaire](../airflow/dags/dag_weekly_client_ml.py) demande explicitement la forêt IBM Telco `s3_cv_2212`, sauvegardée sous `hdfs://namenode:9000/data/models/churn_model_s3_cv_2212`. Le scheduler a chargé cette commande. La tâche du lundi à 03 h utilise les contrats et la facturation IBM. Les modèles UCI exigent des données d’usage absentes du flux. Ils restent des comparateurs. L’ancienne version v1 reste disponible dans HDFS.
+Le [DAG hebdomadaire](../airflow/dags/dag_weekly_client_ml.py) exécute maintenant la **Random Forest Spark MLlib Iranian Churn** `uci_iran_rf_s3_v1` (120 arbres, profondeur maximale 12). IBM Telco reste la référence du CDC.
 
-### Pourquoi ce choix ?
+### Pourquoi changer de données ?
 
-Le seuil de 0,31 provient des prédictions hors pli. Sur 328 départs du test IBM, le modèle en détecte 253 contre 157 avec le seuil précédent de 0,50. Ce gain de 96 détections s’accompagne de 129 fausses alertes supplémentaires. Le rappel atteint 77,13 %, la précision 54,88 % et l’AUC 0,8545. Le choix privilégie la détection. La précision positive reste sous les 75 % du §4.5.
+Sur les 7 043 clients IBM, aucune des 11 configurations évaluées en validation croisée n’a atteint simultanément 75 % de précision et 70 % de rappel. Sur le test, la forêt IBM au seuil de 0,31 atteint 54,88 % de précision, 77,13 % de rappel et une AUC de 0,8545. Les informations contractuelles et tarifaires ne décrivent ni la fréquence des appels ni les réclamations.
 
-### Interprétation des scores dans Superset
+Nous avons donc étudié [Iranian Churn](uci-validation.md). Les usages des neuf premiers mois permettent de prédire le départ au douzième mois. Les populations diffèrent, sans identifiant commun. Cet essai ne démontre pas que les mêmes gains seraient obtenus chez IBM.
 
-Le [job de scoring](../spark-jobs/batch/job_churn_scoring.py) extrait le score avec la fonction native Spark `unwrap_udt` de Spark 3.5. Le score conserve sa précision dans Parquet et Hive. L’arrondi est réservé à l’affichage. Pour compter les alertes, utiliser `predicted_churn = 1`. Pour les contacts prioritaires, filtrer sur HIGH. La limite de 0,70 est une convention métier conservée du projet.
+| Modèle sur les 622 cas UCI réservés | Précision | Rappel | AUC | Départs détectés sur 83 | Fausses alertes |
+|---|---:|---:|---:|---:|---:|
+| Random Forest MLlib | 82,42 % | 90,36 % | 0,9856 | 75 | 16 |
+| ExtraTrees | 84,71 % | 86,75 % | 0,9872 | 72 | 13 |
 
-| Segment | Règle pour ce modèle | Clients du lot de contrôle |
-|---|---|---:|
-| LOW | Aucune alerte, score ≤ 0,31 | 4 106 |
-| MEDIUM | Alerte, score > 0,31 et < 0,70 | 1 052 |
-| HIGH | Alerte, score ≥ 0,70 | 16 |
+Nous retenons MLlib pour son intégration Spark et son rappel. Sur ce lot, trois départs supplémentaires sont détectés au prix de trois fausses alertes supplémentaires. Cette comparaison après évaluation justifie le choix opérationnel. Une nouvelle période indépendante reste nécessaire pour confirmer les performances.
 
-Le contrôle Hive du DAG vérifie une sortie non vide, des clients uniques, la version, les scores dans [0, 1] et la cohérence des segments avec les décisions. Si le modèle manque, le job échoue sans repli silencieux sur v1.
+### Recette Airflow et Hive du 23 décembre
 
-### Preuves de recette
+Les tâches `run_job_churn_scoring` et `verify_weekly_hive_tables` ont réussi séparément avec `airflow tasks test` pour le 21 décembre. Journaux locaux dans `logs/sprint3/airflow-iran.log` et `logs/sprint3/verify-iran.log`. La suite automatisée compte 104 tests réussis et 88 % de couverture globale, dont 84 % sur le [job UCI](../spark-jobs/batch/job_uci_scoring.py).
 
-- Test intégré Airflow `s2_d43295731bdc` dans une base isolée. Journal local `logs/sprint3/airflow-modele-s3.log`. Le test n’écrase pas la table métier. Contrôler `model_version` après la prochaine exécution planifiée.
-- La première tentative échoue sur une dépendance pandas de vector_to_array. Après correction avec unwrap_udt et reprise automatique, les 12 tâches réussissent. Le temps global de 437,563 s comprend cinq minutes de délai de reprise. Il ne sert pas de benchmark du million de CDR. Le test utilise 1 500 CDR valides et 15 invalides.
-- Contrôle Hive par version et segment dans `logs/sprint3/airflow-segments.log`. Le scheduler a chargé le chemin du modèle S3. Les six profils synthétiques passent dans `logs/sprint3/airflow-profils.log`. La suite compte 96 tests réussis, avec une couverture des lignes de 100 % pour le DAG hebdomadaire et de 85 % pour le job de scoring.
-- Relecture des sorties Parquet du test et du précédent essai S3 `recette-s3-f93427b6a7`. Les 5 174 clients actifs sont uniques. Les 1 068 décisions positives restent identiques. Les 360 anciennes alertes LOW sont désormais MEDIUM. Le lot actif ne mesure pas les résiliations futures.
+Après apprentissage sur 2 528 lignes, le job reçoit uniquement les dix variables et un identifiant technique par ligne. La comparaison des sorties Hive aux étiquettes conservées à part donne 598 bonnes décisions sur 622 (96,14 %), avec un F1 de 86,21 %.
+
+| Réalité | Prédit 0 | Prédit 1 |
+|---|---:|---:|
+| Reste | 523 | 16 |
+| Résilie | 8 | 75 |
+
+Pour la démonstration, exécuter dans Hive ou Superset la requête suivante.
+
+```sql
+SELECT model_version, risk_segment, predicted_churn, COUNT(*) AS clients
+FROM telecom_bda.uci_churn_predictions
+GROUP BY model_version, risk_segment, predicted_churn;
+```
+
+Résultat attendu pour le seuil strict de 0,45 et la priorité haute à partir de 0,70.
+
+| Segment | Prédiction | Clients |
+|---|---:|---:|
+| LOW | 0 | 531 |
+| MEDIUM | 1 | 30 |
+| HIGH | 1 | 61 |
+
+### Reproduire sur un nouveau cluster
+
+Créer les tables avec [le script Hive](../sql/hive/01_create_database_tables.sql). Installer les dépendances de `requirements-uci.txt` et fournir localement `models/uci_iran_rf_spark.zip`, `data/uci/uci563.csv` et `data/uci/uci-folds.csv`. Avec Docker et HDFS démarrés, lancer une seule fois `python scripts/deploy_uci_airflow.py`. Le modèle va dans `/data/models/uci_iran_rf_s3_v1` et le lot dans `/data/ml/uci_iran_holdout_v1.csv`. Les résultats Parquet vont dans `/data/processed/cdr_aggregated/uci_churn_predictions`. La table IBM `churn_predictions` reste séparée.
+
+**Limite de la démonstration.** Chaque semaine, Airflow recalcule les mêmes 622 cas historiques. Pour passer à de nouveaux abonnés, fournir les dix variables sur une période comparable, remplacer les identifiants techniques et adapter les contrôles de taille du lot dans Spark et Airflow.
+
+### Autres contrôles du sprint
+
 - [Streaming v3](streaming-v3.md) · essai complémentaire `s3auditd56301aeed` sur quatre types d’alerte. Maxima à chaud de 4,188 s, 2,434 s, 2,537 s et 2,158 s. Démarrage complet en 31,811 s. Reprise à 511 après ajout d’un appel, avec 7,950 s de traitement interne. Journaux locaux `logs/sprint3/recette-l5.log` et `logs/sprint3/recette-reprise.log`.
 - Le notebook, les rapports PDF et les modèles locaux restent nécessaires à la remise. La charge continue et le tableau de bord restent à vérifier.
 

@@ -43,3 +43,7 @@ python -m pytest tests -q --cov=producers --cov=airflow/dags --cov=spark-jobs/ba
 ```
 
 Les données et modèles restent locaux. ExtraTrees est sauvegardé dans `models/uci_iran_extra_trees_sklearn.joblib`. La copie locale de la forêt Spark se trouve dans `models/uci_iran_rf_spark.zip`. La forêt Spark de cet essai est sous hdfs://namenode:9000/tmp/uci-c20f8f3099/model. Les scripts UCI atteignent respectivement 90 %, 89 % et 98 % de couverture des lignes. Les 90 tests ont réussi avec les dépendances UCI installées.
+
+## Intégration après expérimentation
+
+Le [déploiement Airflow](sprint3-validation.md) utilise la forêt Spark sauvegardée dans HDFS sous `/data/models/uci_iran_rf_s3_v1`. Airflow exécute la forêt MLlib iranienne sur 622 cas historiques réservés. Le lot est fixe et les étiquettes sont retirées avant prédiction. Pour une campagne réelle, il faudra alimenter le traitement avec les usages récents des abonnés et mesurer leurs départs ultérieurs.

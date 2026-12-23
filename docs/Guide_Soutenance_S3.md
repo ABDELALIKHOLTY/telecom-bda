@@ -2,7 +2,7 @@
 
 [Chapitre Word](Rapport_S3.docx) · [Diaporama avec notes](Soutenance_S3.pptx)
 
-Prévoir environ 7 minutes. Garder ouverts le [notebook IBM exécuté](../notebooks/churn_prediction_mllib.ipynb), les [courbes de seuil](L6_Seuils.pdf) et le [contrôle de généralisation](../reports/uci-generalization.md). Les résultats enregistrés permettent une démonstration sans relancer Spark.
+Prévoir environ 8 minutes. Garder ouverts le [notebook IBM exécuté](../notebooks/churn_prediction_mllib.ipynb), les [courbes de seuil](L6_Seuils.pdf) et le [contrôle de généralisation](../reports/uci-generalization.md). Les résultats enregistrés permettent une démonstration sans relancer Spark.
 
 ## 1. Pourquoi prédire les résiliations ? · 30 s
 
@@ -58,6 +58,12 @@ Le contrôle réduit le risque que les scores viennent de profils mémorisés. U
 
 **À montrer** — Afficher les résultats par pli et terminer sur les données à collecter.
 
+## 10. Quel modèle Airflow utilise-t-il ? · 55 s
+
+Nous avons commencé par IBM Telco, recommandé dans le CDC. Avec 54,88 % de précision, près d’une alerte sur deux était fausse. Nous avons donc cherché des données sur les appels et les réclamations. Sur Iranian Churn, nous avons choisi la forêt Spark pour détecter davantage de départs qu’ExtraTrees, en acceptant trois fausses alertes de plus. Sur 91 alertes, 75 correspondent à un départ réel. Huit départs nous échappent. Les clients sont différents de ceux d’IBM, ce qui limite la comparaison.
+
+Montrer la [requête Hive et la matrice de confusion](../reports/sprint3-validation.md). Additionner les 30 alertes MEDIUM et les 61 HIGH.
+
 ## Questions possibles du jury
 
 **Le CDC est-il respecté sur IBM ?**
@@ -78,7 +84,7 @@ Aucun identifiant commun ne permet de relier les personnes. UCI vérifie une hyp
 
 **Le modèle est-il en production ?**
 
-Le modèle IBM du Sprint 3 est isolé dans HDFS sous churn_model_s3_cv_2212. Le test sur six profils synthétiques vérifie le fonctionnement. Le calcul de scores sur 5 174 abonnés actifs vérifie le traitement en volume. Aucun de ces deux contrôles ne mesure les départs futurs. La version active reste inchangée.
+Airflow exécute la forêt MLlib iranienne sur 622 cas historiques réservés. Le lot est fixe et les étiquettes sont retirées avant prédiction. Pour une campagne réelle, il faudra alimenter le traitement avec les usages récents des abonnés et mesurer leurs départs ultérieurs.
 
 **Peut-on garantir ces résultats chez un autre opérateur ?**
 

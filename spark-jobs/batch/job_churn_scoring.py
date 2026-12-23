@@ -20,6 +20,7 @@ if ML_DIR not in sys.path:
 from batch_utils import (  # noqa: E402
     PROCESSED_BASE_PATH,
     classify_churn_risk,
+    score_and_risk,
     create_spark_session,
     save_processed_and_hive,
 )
@@ -41,23 +42,7 @@ def format_predictions(
     """Formate les colonnes selon le schema Hive churn_predictions."""
     from pyspark.sql import functions as F
 
-    # Keep the raw probability. Rounding belongs in the dashboard only.
-    # Spark 3.5 exposes the VectorUDT as a struct without pandas or a UDF.
-    vector = F.unwrap_udt(F.col("probability"))
-    values = vector.getField("values")
-    indices = vector.getField("indices")
-    sparse = F.map_from_arrays(indices, values)
-    score = F.when(indices.isNull(), values[1]).otherwise(
-        F.coalesce(sparse[1], F.lit(0.0))
-    )
-    with_prob = scored_df.withColumn("churn_probability", score)
-    # The saved classifier owns the decision threshold, including ties.
-    risk_expr = (
-        F.when(F.col("prediction") == 0, F.lit("LOW"))
-        .when(F.col("churn_probability") >= 0.70, F.lit("HIGH"))
-        .otherwise(F.lit("MEDIUM"))
-    )
-
+    with_prob, risk_expr = score_and_risk(scored_df)
     return with_prob.select(
         F.lit(prediction_date).alias("prediction_date"),
         F.col("customerID").alias("customer_id"),

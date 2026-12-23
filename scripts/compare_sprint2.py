@@ -47,7 +47,7 @@ def compare(first, second):
     spark.sparkContext.setLogLevel("WARN")
     try:
         for table in ("daily_kpi", "cell_performance", "top_clients",
-                      "churn_predictions"):
+                      "uci_churn_predictions"):
             left, right = [
                 spark.read.parquet(
                     "hdfs://namenode:9000/tmp/{}/out/{}".format(run, table)

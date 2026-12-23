@@ -187,12 +187,14 @@ def test_weekly_client_ml_dag_structure():
         in mod.run_job_churn_scoring.downstream_task_ids
     )
     assert "job_top_clients.py" in mod.run_job_top_clients.bash_command
-    assert "job_churn_scoring.py" in mod.run_job_churn_scoring.bash_command
+    assert "job_uci_scoring.py" in mod.run_job_churn_scoring.bash_command
     command = mod.run_job_churn_scoring.bash_command
     assert "--model-path hdfs://namenode:9000/data/models/" in command
-    assert command.endswith("churn_model_s3_cv_2212")
+    assert command.endswith("uci_iran_rf_s3_v1")
     verify = mod.verify_weekly_hive_tables.bash_command
-    assert "model_version = 's3_cv_2212'" in verify
+    assert "model_version = 'uci_iran_rf_s3_v1'" in verify
     assert "risk_segment" in verify
+    assert "uci_iran_holdout_v1.csv" in command
+    assert "telecom_bda.uci_churn_predictions" in verify
     assert "--master local[2]" in mod.run_job_churn_scoring.bash_command
     assert "--master spark://" in mod.run_job_top_clients.bash_command
