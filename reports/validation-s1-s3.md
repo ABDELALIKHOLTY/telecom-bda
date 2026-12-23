@@ -27,7 +27,7 @@ La mesure S2 va de la première commande de tâche à la fin du dernier DAG, en 
 | UCI · Random Forest Spark | 622 | 96,14 % | 82,42 % | 90,36 % | 0,9856 |
 | UCI · ExtraTrees | 622 | 96,14 % | 84,71 % | 86,75 % | 0,9872 |
 
-Le [notebook](../notebooks/churn_prediction_mllib.ipynb) a rechargé les modèles locaux et vérifié les trois matrices. IBM dépasse l’AUC de 0,80 demandée au §7.2. Pour la classe résiliation, sa précision manque la cible de 75 % du §4.5. Les deux modèles UCI dépassent les trois seuils sur une autre population. Le DAG hebdomadaire reste configuré sur v1. Identifier la version des scores avant de les afficher dans Superset.
+Le [notebook](../notebooks/churn_prediction_mllib.ipynb) a rechargé les modèles locaux et vérifié les trois matrices. IBM dépasse l’AUC de 0,80 demandée au §7.2. Pour la classe résiliation, sa précision manque la cible de 75 % du §4.5. Les deux modèles UCI dépassent les trois seuils sur une autre population. Le DAG utilisait v1 au moment de cette campagne. Voir la [configuration S3 actualisée](sprint3-validation.md). Identifier la version des scores avant de les afficher dans Superset.
 
 ## Écarts et limites à suivre
 

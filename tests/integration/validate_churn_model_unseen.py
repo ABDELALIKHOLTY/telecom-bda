@@ -6,7 +6,7 @@ from __future__ import division, print_function
 Execute via spark-submit dans le conteneur spark-master :
   /spark/bin/spark-submit --master spark://spark-master:7077 \
       /opt/spark-jobs/... ou montage local.
-Charge hdfs://namenode:9000/data/models/churn_model_v1 et teste 6 profils
+Charge le modele IBM S3 et teste 6 profils
 synthetiques absents du dataset Kaggle (haut risque, moyen, fidele et cas
 limite TotalCharges vide avec tenure=0).
 """
@@ -20,11 +20,13 @@ for sub_dir in ("batch", "ml"):
     if full_path not in sys.path:
         sys.path.insert(0, full_path)
 
+from job_churn_scoring import format_predictions  # noqa: E402
 from batch_utils import create_spark_session  # noqa: E402
 from churn_features import prepare_client_features  # noqa: E402
 
 MODEL_PATH = os.environ.get(
-    "CHURN_MODEL_PATH", "hdfs://namenode:9000/data/models/churn_model_v1"
+    "CHURN_MODEL_PATH",
+    "hdfs://namenode:9000/data/models/churn_model_s3_cv_2212"
 )
 
 COLUMNS = [
@@ -95,15 +97,6 @@ EXPECTED_RISK = {
 }
 
 
-def classify_segment(probability):
-    """Associe la probabilite churn au segment metier TelecomBDA."""
-    if probability >= 0.70:
-        return "HIGH"
-    if probability >= 0.40:
-        return "MEDIUM"
-    return "LOW"
-
-
 def main():
     """Charge le PipelineModel HDFS et evalue les 6 profils inedits."""
     from pyspark.ml import PipelineModel
@@ -115,13 +108,9 @@ def main():
 
     raw_df = spark.createDataFrame(UNSEEN_PROFILES, COLUMNS)
     features_df = prepare_client_features(raw_df)
-    preds = (
-        model.transform(features_df)
-        .select(
-            "customerID", "Contract", "tenure", "prediction", "probability"
-        )
-        .collect()
-    )
+    preds = format_predictions(
+        model.transform(features_df), "test"
+    ).collect()
 
     print("=== VALIDATION MODELE MLlib SUR 6 CLIENTS INEDITS ===")
     print("Modele : {}".format(MODEL_PATH))
@@ -131,18 +120,18 @@ def main():
             "proba", "segment", "attendu",
         )
     )
-    probs = {}
+    probs, segments = {}, {}
     for row in preds:
-        cid = row["customerID"]
-        prob = round(float(row["probability"][1]), 4)
-        seg = classify_segment(prob)
+        cid = row["customer_id"]
+        prob = row["churn_probability"]
+        seg = segments[cid] = row["risk_segment"]
         probs[cid] = prob
         print(
             "{:<14} {:<15} {:<7} {:<5} {:<8.4f} {:<8} {}".format(
                 cid,
-                row["Contract"],
+                row["contract_type"],
                 int(row["tenure"]),
-                int(row["prediction"]),
+                int(row["predicted_churn"]),
                 prob,
                 seg,
                 EXPECTED_RISK.get(cid, "-"),
@@ -159,7 +148,7 @@ def main():
         )
     )
     spark.stop()
-    if not coherent or any(classify_segment(probs[k]) != segment
+    if not coherent or any(segments[k] != segment
                            for k, segment in EXPECTED_RISK.items()):
         raise RuntimeError("Profil inattendu")
 

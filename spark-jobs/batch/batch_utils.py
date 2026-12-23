@@ -88,13 +88,13 @@ def classify_congestion(error_rate_pct, total_calls):
     return "NORMAL"
 
 
-def classify_churn_risk(churn_probability):
+def classify_churn_risk(churn_probability, threshold=0.31):
     """Classe un client selon sa probabilite de churn."""
+    if churn_probability <= threshold:
+        return "LOW"
     if churn_probability >= 0.70:
         return "HIGH"
-    if churn_probability >= 0.40:
-        return "MEDIUM"
-    return "LOW"
+    return "MEDIUM"
 
 
 def save_processed_and_hive(

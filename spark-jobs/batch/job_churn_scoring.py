@@ -3,7 +3,7 @@ from __future__ import division, print_function
 
 """Job Spark Batch : scoring de churn hebdomadaire (CDC 4.3, 4.5).
 
-Charge le modele MLlib sauvegarde dans /data/models/churn_model_v1/ et
+Charge le modele MLlib sauvegarde dans /data/models/churn_model_s3_cv_2212/ et
 ecrit les predictions dans /data/processed/ et Hive churn_predictions.
 """
 
@@ -27,11 +27,12 @@ from churn_features import prepare_client_features  # noqa: E402
 
 CHURN_DATASET_PATH = "hdfs://namenode:9000/data/ml/churn_dataset"
 CHURN_MODEL_PATH = os.environ.get(
-    "CHURN_MODEL_PATH", "hdfs://namenode:9000/data/models/churn_model_v1"
+    "CHURN_MODEL_PATH",
+    "hdfs://namenode:9000/data/models/churn_model_s3_cv_2212"
 )
 CHURN_PRED_PARQUET = "{}/churn_predictions".format(PROCESSED_BASE_PATH)
 CHURN_PRED_TABLE = "telecom_bda.churn_predictions"
-MODEL_VERSION = "v1"
+MODEL_VERSION = "s3_cv_2212"
 
 
 def format_predictions(
@@ -39,20 +40,22 @@ def format_predictions(
 ):
     """Formate les colonnes selon le schema Hive churn_predictions."""
     from pyspark.sql import functions as F
-    from pyspark.sql.types import DoubleType
 
-    prob_udf = F.udf(
-        lambda v: float(v[1]) if v is not None and len(v) > 1 else 0.0,
-        DoubleType(),
+    # Keep the raw probability. Rounding belongs in the dashboard only.
+    # Spark 3.5 exposes the VectorUDT as a struct without pandas or a UDF.
+    vector = F.unwrap_udt(F.col("probability"))
+    values = vector.getField("values")
+    indices = vector.getField("indices")
+    sparse = F.map_from_arrays(indices, values)
+    score = F.when(indices.isNull(), values[1]).otherwise(
+        F.coalesce(sparse[1], F.lit(0.0))
     )
-
-    with_prob = scored_df.withColumn(
-        "churn_probability", F.round(prob_udf(F.col("probability")), 4)
-    )
+    with_prob = scored_df.withColumn("churn_probability", score)
+    # The saved classifier owns the decision threshold, including ties.
     risk_expr = (
-        F.when(F.col("churn_probability") >= 0.70, F.lit("HIGH"))
-        .when(F.col("churn_probability") >= 0.40, F.lit("MEDIUM"))
-        .otherwise(F.lit("LOW"))
+        F.when(F.col("prediction") == 0, F.lit("LOW"))
+        .when(F.col("churn_probability") >= 0.70, F.lit("HIGH"))
+        .otherwise(F.lit("MEDIUM"))
     )
 
     return with_prob.select(
@@ -123,6 +126,7 @@ def run_job(
     version = os.path.basename(model_path.rstrip("/"))
     if version.startswith("churn_model_"):
         version = version[len("churn_model_"):]
+    print("[job_churn_scoring] model_version={}".format(version))
     pred_df = format_predictions(scored_df, today, model_version=version)
     pred_df.persist()
     try:

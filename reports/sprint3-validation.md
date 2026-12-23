@@ -2,27 +2,34 @@
 
 [Chapitre Word sur la prédiction](../docs/Rapport_S3.docx) · [Diaporama commenté](../docs/Soutenance_S3.pptx) · [Guide oral et questions du jury](../docs/Guide_Soutenance_S3.md)
 
-## Recette du 23 d?cembre 2026 ? version 19c7fb5
+## Modèle retenu pour Airflow · 23 décembre 2026
 
-**Passage au Sprint 4 recommand? avec r?serves.** La d?monstration L5 et le calcul batch L6 fonctionnent sur les espaces isol?s. La conformit? compl?te et la livraison GitHub restent ? ?tablir. Cette recette compl?te le [rapport de migration](streaming-v3.md) et actualise le bilan historique ci-dessous.
+Le [DAG hebdomadaire](../airflow/dags/dag_weekly_client_ml.py) demande explicitement la forêt IBM Telco `s3_cv_2212`, sauvegardée sous `hdfs://namenode:9000/data/models/churn_model_s3_cv_2212`. Le scheduler a chargé cette commande. La tâche du lundi à 03 h utilise les contrats et la facturation IBM. Les modèles UCI exigent des données d’usage absentes du flux. Ils restent des comparateurs. L’ancienne version v1 reste disponible dans HDFS.
 
-| Exigence | Preuve | Conclusion |
-| --- | --- | --- |
-| ?7.2 et BF4 ? d?tection | Kafka ? Spark ? Kafka, trois rafales de 648 CDR, quatre types d?tect?s. ? cheval sur deux heures, aucune alerte avant le second lot puis 510 appels, 40 % d??checs et 1 092 500 Mo | Fonctionnel sur topics isol?s |
-| ?7.2 ? moins de cinq secondes | Derni?res alertes ? 4,188 s, 2,434 s, 2,537 s et 2,158 s apr?s pr?chauffage. D?marrage complet ? 31,811 s | Les quatre essais ? chaud passent. Le CDC ne distingue pas explicitement le d?marrage. La charge continue reste ? tester |
-| Reprise | 510 + 1 = 511 apr?s red?marrage. Traitement interne du lot en 7,950 s | ?tat restaur?. Ce temps interne ne mesure pas le trajet Kafka complet |
-| ?4.5 ? apprentissage | Les rapports enregistrent cinq plis par configuration et les quatre familles MLlib. IBM atteint une AUC de 0,8545, un rappel de 77,13 % et une pr?cision des d?parts de 54,88 % | Objectif AUC du ?7.2 atteint. Pr?cision sous les 75 % sur la classe positive. UCI reste une exp?rience distincte. Aucun r?entra?nement durant cette recette |
-| BF5 ? mod?le et batch | Mod?le HDFS s3_cv_2212 charg? explicitement par le job avec --no-hive. Relecture Parquet sur 5 174 clients actifs distincts, identifiants conformes au CSV et scores entre 0 et 1 | Fonctionne en isolation. Le DAG hebdomadaire appelle encore v1 par d?faut |
-| L5 et L6 ? remise | Code, notebook et PDF suivis dans Git. Mod?les dans HDFS et archives locales hors Git | Pr?parer la remise des mod?les et v?rifier la publication de la branche |
-| Qualit? | 96 tests r?ussis, couverture de lignes de 89 % au total, 97 % pour le job streaming et 95 % pour l?entra?nement | Suite rejou?e avec succ?s |
+### Pourquoi ce choix ?
 
-### Avant la d?monstration int?gr?e
+Le seuil de 0,31 provient des prédictions hors pli. Sur 328 départs du test IBM, le modèle en détecte 253 contre 157 avec le seuil précédent de 0,50. Ce gain de 96 détections s’accompagne de 129 fausses alertes supplémentaires. Le rappel atteint 77,13 %, la précision 54,88 % et l’AUC 0,8545. Le choix privilégie la détection. La précision positive reste sous les 75 % du §4.5.
 
-1. Choisir explicitement la version servie par Airflow puis v?rifier la colonne model_version en sortie Hive avant de pr?senter les r?sultats du mod?le S3.
-2. Afficher s?par?ment pr?diction et segment de risque. Sur les 1 068 pr?dictions positives du batch S3, 360 sont LOW, 692 MEDIUM et 16 HIGH. Le seuil du mod?le est de 0,31 et la classe MEDIUM commence ? 0,40. Utiliser predicted_churn pour compter les pr?dictions positives. Quatre scores arrondis ? quatre d?cimales valent 0,31. Ils ne permettent pas de reconstituer seuls la d?cision. Ce lot sans observation future ne mesure pas la pr?cision.
-3. V?rifier les offsets puis d?marrer le profil streaming avant les producteurs. Il ?tait inactif lors de la revue. Le test utilise des topics isol?s, sans consommer les messages m?tier. Mesurer ensuite en charge continue et relier les alertes au tableau de bord du Sprint 4. Le job lit cdr-events et publie dans network-alerts selon BF4. Le v?rificateur consomme network-alerts. Documenter ce choix au regard du ?4.4.
+### Interprétation des scores dans Superset
 
-Preuves locales dans logs/sprint3/recette-l5.log, recette-reprise.log, recette-l6.log, recette-id.log et recette-suite.log. Identifiants s3auditd56301aeed et recette-s3-f93427b6a7. Sortie isol?e dans /tmp/recette-s3-f93427b6a7/scores sur HDFS.
+Le [job de scoring](../spark-jobs/batch/job_churn_scoring.py) extrait le score avec la fonction native Spark `unwrap_udt` de Spark 3.5. Le score conserve sa précision dans Parquet et Hive. L’arrondi est réservé à l’affichage. Pour compter les alertes, utiliser `predicted_churn = 1`. Pour les contacts prioritaires, filtrer sur HIGH. La limite de 0,70 est une convention métier conservée du projet.
+
+| Segment | Règle pour ce modèle | Clients du lot de contrôle |
+|---|---|---:|
+| LOW | Aucune alerte, score ≤ 0,31 | 4 106 |
+| MEDIUM | Alerte, score > 0,31 et < 0,70 | 1 052 |
+| HIGH | Alerte, score ≥ 0,70 | 16 |
+
+Le contrôle Hive du DAG vérifie une sortie non vide, des clients uniques, la version, les scores dans [0, 1] et la cohérence des segments avec les décisions. Si le modèle manque, le job échoue sans repli silencieux sur v1.
+
+### Preuves de recette
+
+- Test intégré Airflow `s2_d43295731bdc` dans une base isolée. Journal local `logs/sprint3/airflow-modele-s3.log`. Le test n’écrase pas la table métier. Contrôler `model_version` après la prochaine exécution planifiée.
+- La première tentative échoue sur une dépendance pandas de vector_to_array. Après correction avec unwrap_udt et reprise automatique, les 12 tâches réussissent. Le temps global de 437,563 s comprend cinq minutes de délai de reprise. Il ne sert pas de benchmark du million de CDR. Le test utilise 1 500 CDR valides et 15 invalides.
+- Contrôle Hive par version et segment dans `logs/sprint3/airflow-segments.log`. Le scheduler a chargé le chemin du modèle S3. Les six profils synthétiques passent dans `logs/sprint3/airflow-profils.log`. La suite compte 96 tests réussis, avec une couverture des lignes de 100 % pour le DAG hebdomadaire et de 85 % pour le job de scoring.
+- Relecture des sorties Parquet du test et du précédent essai S3 `recette-s3-f93427b6a7`. Les 5 174 clients actifs sont uniques. Les 1 068 décisions positives restent identiques. Les 360 anciennes alertes LOW sont désormais MEDIUM. Le lot actif ne mesure pas les résiliations futures.
+- [Streaming v3](streaming-v3.md) · essai complémentaire `s3auditd56301aeed` sur quatre types d’alerte. Maxima à chaud de 4,188 s, 2,434 s, 2,537 s et 2,158 s. Démarrage complet en 31,811 s. Reprise à 511 après ajout d’un appel, avec 7,950 s de traitement interne. Journaux locaux `logs/sprint3/recette-l5.log` et `logs/sprint3/recette-reprise.log`.
+- Le notebook, les rapports PDF et les modèles locaux restent nécessaires à la remise. La charge continue et le tableau de bord restent à vérifier.
 
 ---
 
@@ -117,7 +124,7 @@ Conserver les archives Spark avec leur dossier racine contenant `metadata/` et `
 
 Pour IBM, utiliser l’export des plis correspondant exactement à la forêt sauvegardée. La copie locale de référence est `data/ibm/train_folds.json`. Pour UCI, conserver `data/uci/uci-folds.csv` associé aux deux modèles. Ces fichiers et les modèles restent hors Git. Le notebook vérifie la séparation des partitions et recalcule les trois matrices de confusion. Les données de test ont déjà été évaluées au cours du projet.
 
-**Preuves** · [Mesures et couverture](s3-benchmark.json). 80 tests réussis, 89 % sur 18 modules, 95 à 100 % sur les trois modules ML et streaming. Le modèle HDFS churn_model_s3_cv_2212 a passé les six profils de contrôle et produit 5 174 scores Parquet isolés. L’archive locale models/ibm_telco_rf_spark.zip reste hors Git. Le DAG S2 continue d’utiliser v1 par défaut.
+**Preuves** · [Mesures et couverture](s3-benchmark.json). 80 tests réussis, 89 % sur 18 modules, 95 à 100 % sur les trois modules ML et streaming. Le modèle HDFS churn_model_s3_cv_2212 a passé les six profils de contrôle et produit 5 174 scores Parquet isolés. L’archive locale models/ibm_telco_rf_spark.zip reste hors Git. À cette date, le DAG utilisait encore v1. La configuration actuelle est décrite en début de rapport.
 
 **Références** · [État et watermark Spark](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html), [choix du seuil en validation](https://scikit-learn.org/stable/modules/classification_threshold.html), [variables catégorielles CatBoost](https://catboost.ai/docs/en/features/categorical-features).
 
