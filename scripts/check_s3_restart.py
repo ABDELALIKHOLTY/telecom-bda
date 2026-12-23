@@ -1,5 +1,6 @@
 """Verify state recovery on an isolated, completed audit only."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -15,11 +16,12 @@ from streaming_scenario import build_anomaly_burst  # noqa: E402
 def verify(name):
     if not re.fullmatch("s3audit[0-9a-f]{10}", name):
         raise ValueError("Expected isolated audit ID")
+    master = os.getenv("AUDIT_SPARK_MASTER", "spark-master")
     brokers = "127.0.0.1:29092"
     base = "/tmp/" + name
     job = base + "/streaming/audit.py"
     code = subprocess.check_output(
-        ["docker", "exec", "spark-master", "cat", job], text=True)
+        ["docker", "exec", master, "cat", job], text=True)
     required = (name + "-cdr", name + "-alerts", base + "/state")
     if not all(x in code for x in required):
         raise ValueError("Not an isolated job")
@@ -30,14 +32,14 @@ def verify(name):
     for part, offset in consumer.end_offsets(parts).items():
         consumer.seek(part, offset)
     row = build_anomaly_burst()[0]
-    row["call_start"] = "2026-12-22 14:12:11"
+    row["call_start"] = "2026-12-22 15:00:16"
     producer = KafkaProducer(bootstrap_servers=brokers, acks="all")
     producer.send(name + "-cdr", json.dumps(row).encode()).get(timeout=10)
     producer.close()
     subprocess.run([
-        "docker", "exec", "spark-master", "/spark/bin/spark-submit",
-        "--master", "spark://spark-master:7077", "--total-executor-cores", "2",
-        "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0",
+        "docker", "exec", master, "/spark/bin/spark-submit",
+        "--master", "spark://" + master + ":7077",
+        "--total-executor-cores", "2",
         job, "--once", "--starting-offsets", "earliest",
     ], check=True, timeout=150)
     rows = [json.loads(msg.value) for batch in

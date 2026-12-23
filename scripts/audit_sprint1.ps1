@@ -45,8 +45,8 @@ try {
         '[PASS] load' | Tee-Object -FilePath "logs/sprint1/$run-load.log" -Append
     }
     Invoke-AuditCheck replicas { docker exec namenode bash /opt/scripts/check-replicas.sh $run }
-    Invoke-AuditCheck spark { docker exec spark-master /spark/bin/spark-submit --master spark://spark-master:7077 --conf spark.cores.max=2 --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0 /opt/spark-jobs/batch/audit_sprint1.py $run } @('PASS Spark ingestion')
-    Invoke-AuditCheck compare { docker exec spark-master /spark/bin/spark-submit --master 'local[2]' --conf spark.sql.shuffle.partitions=4 --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0 /opt/spark-jobs/batch/verify_sprint1_records.py $run } @('PASS Kafka and Parquet match')
+    Invoke-AuditCheck spark { docker exec spark-master /spark/bin/spark-submit --master spark://spark-master:7077 --conf spark.cores.max=2 /opt/spark-jobs/batch/audit_sprint1.py $run } @('PASS Spark ingestion')
+    Invoke-AuditCheck compare { docker exec spark-master /spark/bin/spark-submit --master 'local[2]' --conf spark.sql.shuffle.partitions=4 /opt/spark-jobs/batch/verify_sprint1_records.py $run } @('PASS Kafka and Parquet match')
     Write-AuditLine '[SKIP] Live DataNode shutdown on shared cluster'
     Write-AuditLine '[PASS] Sprint 1 automated checks'
 } catch {

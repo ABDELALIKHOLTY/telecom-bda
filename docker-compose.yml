@@ -279,10 +279,13 @@ services:
   spark-master:
     build:
       context: ./infrastructure/spark
-      dockerfile: Dockerfile.master
-    image: telecom-bda/spark-master:3.0.0
+      dockerfile: Dockerfile.35
+    image: telecom-bda/spark:3.5.5-py310-kafka
     container_name: spark-master
     hostname: spark-master
+    command: ["/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
+    environment:
+      SPARK_SUBMIT_OPTS: "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC"
     networks:
       - telecom-net
     ports:
@@ -296,10 +299,11 @@ services:
   spark-worker:
     build:
       context: ./infrastructure/spark
-      dockerfile: Dockerfile.worker
-    image: telecom-bda/spark-worker:3.0.0
+      dockerfile: Dockerfile.35
+    image: telecom-bda/spark:3.5.5-py310-kafka
     container_name: spark-worker
     hostname: spark-worker
+    command: ["/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "--cores", "4", "--memory", "4g", "spark://spark-master:7077"]
     networks:
       - telecom-net
     ports:
@@ -308,6 +312,20 @@ services:
       - hadoop.env
     depends_on:
       - spark-master
+
+  streaming:
+    profiles: [streaming]
+    image: telecom-bda/spark:3.5.5-py310-kafka
+    networks: [telecom-net]
+    depends_on: [spark-master, spark-worker, kafka, namenode]
+    restart: unless-stopped
+    environment:
+      SPARK_SUBMIT_OPTS: "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC"
+    volumes:
+      - ./spark-jobs:/opt/spark-jobs:ro
+    command: ["/spark/bin/spark-submit", "--master", "spark://spark-master:7077",
+              "--total-executor-cores", "2", "--executor-memory", "1g",
+              "/opt/spark-jobs/streaming/job_streaming_alerts.py"]
 
   jupyter:
     build: ./infrastructure/jupyter

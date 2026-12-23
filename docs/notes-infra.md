@@ -58,11 +58,11 @@ python -m pytest -q tests/test_cdr_producer.py tests/test_network_alert_producer
 
 ## Limites
 
-Hive 3.1.3 est déployé. Python hôte 3.13.5, Python des conteneurs Spark 3.7.7 (écart au minimum 3.9). Le disque C: présente moins de 50 Go libres (§6.1). La réplication 2 protège les blocs HDFS. Trois brokers répliquent les trois topics métier. ZooKeeper, le NameNode et l’hôte Docker restent uniques. Le test de panne a réussi par IP après un échec de résolution par nom. Les journaux locaux ne sont pas publiés automatiquement.
+Hive 3.1.3 est déployé. Python hôte 3.13.5, Python des conteneurs Spark 3.10.22 (Spark 3.5.5). Le disque C: présente moins de 50 Go libres (§6.1). La réplication 2 protège les blocs HDFS. Trois brokers répliquent les trois topics métier. ZooKeeper, le NameNode et l’hôte Docker restent uniques. Le test de panne a réussi par IP après un échec de résolution par nom. Les journaux locaux ne sont pas publiés automatiquement.
 
 ## Exploitation
 
-Le socle comprend 14 services, auxquels s’ajoutent le suivi, Jupyter et les quatre services Airflow. Au total, Compose déclare 20 services dont airflow-init à exécution unique. Un seul hôte simule la panne d’un processus. Un arrêt de cet hôte affecte toutes les répliques.
+Le socle comprend 14 services, auxquels s’ajoutent le suivi, Jupyter, les quatre services Airflow et le profil streaming optionnel. Au total, Compose déclare 21 services dont airflow-init à exécution unique. Un seul hôte simule la panne d’un processus. Un arrêt de cet hôte affecte toutes les répliques.
 
 ### Kafka
 

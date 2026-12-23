@@ -48,8 +48,6 @@ def load_cdr(topic, base, million):
         docker("exec", "spark-master", "/spark/bin/spark-submit",
                "--master", "spark://spark-master:7077",
                "--total-executor-cores", "2", "--executor-memory", "1g",
-               "--packages",
-               "org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0",
                base + "/batch/load_million.py", topic)
         return
     producer = cp.create_producer()

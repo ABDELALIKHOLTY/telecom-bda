@@ -31,10 +31,10 @@ KAFKA_BOOTSTRAP = "kafka:9092,kafka2:9092,kafka3:9092"
 TOPIC_CDR = "cdr-events"
 TOPIC_ALERTS = "network-alerts"
 ALERTS_PARQUET_PATH = (
-    "hdfs://namenode:9000/data/processed/streaming_alerts_v2"
+    "hdfs://namenode:9000/data/processed/streaming_alerts_v3"
 )
 CHECKPOINT_PATH = (
-    "hdfs://namenode:9000/data/checkpoints/streaming_alerts_v2"
+    "hdfs://namenode:9000/data/checkpoints/streaming_alerts_v3"
 )
 
 CELL_OVERLOAD_THRESHOLD = 500
@@ -68,10 +68,10 @@ def get_cdr_schema():
 
 
 def stateful_alerts(events, cells, config):
-    """One state store for minute, five-minute, hourly and timeout keys.
+    """Sliding event-time windows with a single checkpointed state store.
 
-    The hour window bounds retention via the event-time watermark. Minute
-    and five-minute keys subdivide that hour. Only timeouts keep a call ID.
+    Keep the first window ending after the latest event per key. This
+    prevents a single burst emitting six equivalent overload alarms.
     """
     from pyspark.sql import functions as F
 
@@ -93,18 +93,25 @@ def stateful_alerts(events, cells, config):
     failure = kind == "HIGH_FAILURE_RATE"
     seconds = (F.when(overload, 60).when(failure, 300)
                .when(data, 3600).otherwise(1))
+    # Epoch-aligned half-open intervals, including across hour boundaries.
+    step = (F.when(overload, 10).when(failure, 60)
+            .when(data, 300).otherwise(1))
+    last = F.floor(stamp / step) * step
+    starts = F.sequence(last - seconds + step, last, step.cast("long"))
     rows = (base.withColumn("alert_type", F.explode(kinds))
             .filter(kind.isNotNull())
             .withColumn("scope", F.when(data, "ZONE_WIDE")
                         .otherwise(c("cell_id")))
-            .withColumn("bucket", F.floor(stamp / seconds) * seconds)
+            .withColumn("bucket", F.explode(starts))
+            .withColumn("window_start", c("bucket").cast("timestamp"))
+            .withWatermark("window_start", "3610 seconds")
             .withColumn("event", F.when(kind == "HIGH_LATENCY", c("call_id"))
                         .otherwise(F.lit(""))))
     agg = rows.groupBy(
-        F.window("call_timestamp", "1 hour").alias("hour"),
+        "window_start",
         "alert_type", "zone", "scope", "bucket", "event",
     ).agg(
-        F.count("*").alias("n"),
+        F.max(stamp).alias("latest"), F.count("*").alias("n"),
         F.sum(F.when(c("status") == "FAILED", 1).otherwise(0)).alias("bad"),
         F.sum("data_mb").alias("mb"), F.max("duration_sec").alias("duration"),
     )
@@ -116,6 +123,8 @@ def stateful_alerts(events, cells, config):
                  .otherwise(config["latency_sec"]))
     above = ((metric > threshold) | (kind == "HIGH_LATENCY"))
     keep = above & (~failure | (c("n") >= config["min_calls"]))
+    # Only emit the rolling interval anchored at the last observed step.
+    keep = keep & (c("latest") >= c("bucket") + seconds - step)
     key = F.concat_ws("|", kind, "zone", "scope", "bucket", "event")
     return agg.filter(keep).select(
         F.sha2(key, 256).alias("alert_id"),
@@ -215,25 +224,19 @@ def parse_args():
 def run_streaming(args):
     """Demarre le flux Spark Structured Streaming depuis Kafka cdr-events."""
     from pyspark.sql import functions as F
-    from pyspark.sql.types import (
-        DoubleType,
-        StringType,
-        StructField,
-        StructType,
-    )
 
     spark = create_spark_session(
         "Streaming_Network_Alerts", enable_hive=False, shuffle_partitions=2
     )
-    cell_rows = build_cell_metadata_rows(500)
-    cell_schema = StructType([
-        StructField("cell_id", StringType(), False),
-        StructField("zone", StringType(), False),
-        StructField("city", StringType(), False),
-        StructField("latitude", DoubleType(), False),
-        StructField("longitude", DoubleType(), False),
-    ])
-    cells_df = spark.createDataFrame(cell_rows, schema=cell_schema).cache()
+    # No empty state batches between traffic bursts. Watermark cleanup
+    # resumes with the next data batch.
+    spark.conf.set("spark.sql.streaming.noDataMicroBatches.enabled", "false")
+    # Only the two trusted, generated reference columns are needed.
+    # VALUES creates a JVM LocalRelation without launching Python workers.
+    pairs = ["('{}','{}')".format(cell, zone)
+             for cell, zone, *_ in build_cell_metadata_rows(500)]
+    cells_df = spark.sql("SELECT * FROM VALUES " + ",".join(pairs)
+                         + " AS cells(cell_id, zone)")
 
     config = {
         "overload_threshold": args.overload_threshold,
@@ -268,7 +271,6 @@ def run_streaming(args):
             ),
         )
         .filter(F.col("call_timestamp").isNotNull())
-        .withWatermark("call_timestamp", "10 seconds")
     )
 
     updates = stateful_alerts(parsed_stream, cells_df, config)

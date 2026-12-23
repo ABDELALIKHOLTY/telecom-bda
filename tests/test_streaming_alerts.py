@@ -116,7 +116,7 @@ def test_get_cdr_schema_fields():
         assert schema is not None
 
 
-def test_stateful_alerts_use_one_window_and_three_periods():
+def test_sliding_buckets_use_one_state_store():
     sql = MagicMock()
     col = MagicMock()
     col.__eq__.return_value = col
@@ -131,8 +131,8 @@ def test_stateful_alerts_use_one_window_and_three_periods():
                   data_spike_mb=1048576, latency_sec=10800)
     with patch.dict(sys.modules, {"pyspark.sql": sql}):
         jsa.stateful_alerts(MagicMock(), MagicMock(), config)
-    sql.functions.window.assert_called_once_with("call_timestamp", "1 hour")
-    sql.functions.explode.assert_called_once()
+    sql.functions.sequence.assert_called_once()
+    assert sql.functions.explode.call_count == 2
     sql.functions.sha2.assert_called_once()
 
 

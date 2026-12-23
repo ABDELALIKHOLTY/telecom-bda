@@ -85,7 +85,7 @@ def test_dag_utils_command_builders():
         max_cores=4,
     )
     assert "--total-executor-cores 4" in cmd_kafka
-    assert "--packages " + dag_utils.KAFKA_SPARK_PACKAGE in cmd_kafka
+    assert "--packages" not in cmd_kafka
     assert cmd_kafka.endswith("job_cdr_ingestion.py --once")
 
     beeline = dag_utils.build_beeline_cmd("SHOW TABLES;")

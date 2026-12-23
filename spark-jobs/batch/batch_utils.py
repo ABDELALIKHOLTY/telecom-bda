@@ -3,7 +3,7 @@ from __future__ import division, print_function
 
 """Utilitaires partages pour les jobs Batch PySpark TelecomBDA (CDC BF3, 4.3).
 
-Compatible Python 3.5+ et PySpark 3.0.0 dans les conteneurs Docker.
+Python 3.10 et PySpark 3.5.5 dans les conteneurs Docker.
 """
 
 RAW_CDR_PATH = "hdfs://namenode:9000/data/raw/cdr"

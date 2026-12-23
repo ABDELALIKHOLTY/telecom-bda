@@ -48,7 +48,7 @@ Les contrôles fonctionnels du 22 décembre 2026 ont réussi. La conformité com
 
 ## Ce qui reste à vérifier
 
-La machine hôte disposait de 18,68 Go libres lors de l’audit, pour 50 Go demandés. Dans les conteneurs Spark, Python 3.7.7 reste sous le minimum 3.9. Le suivi comporte une interruption de collecte et ne démontre pas 99 % de disponibilité sur le projet. Les tests d’ACL HDFS ne prouvent pas l’authentification individuelle dans Hive.
+La machine hôte disposait de 18,68 Go libres lors de l’audit, pour 50 Go demandés. Dans les conteneurs Spark, Python 3.10.22 respecte le minimum 3.9 depuis la migration du 23 décembre. Le suivi comporte une interruption de collecte et ne démontre pas 99 % de disponibilité sur le projet. Les tests d’ACL HDFS ne prouvent pas l’authentification individuelle dans Hive.
 
 ## Versions antérieures à conserver séparément de la remise
 

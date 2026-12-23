@@ -6,6 +6,8 @@
 
 ## L5 · Détection réseau
 
+**Mise à jour du 23 décembre** · Voir la [version v3 et les mesures après migration](streaming-v3.md). La description qui suit documente la v2 historique.
+
 ```mermaid
 flowchart LR
     C[Kafka cdr-events] --> P[Décodage et horodatage]
