@@ -42,7 +42,7 @@ docker cp "spark-master:$dir.json" reports/uci-spark.json
 python -m pytest tests -q --cov=producers --cov=airflow/dags --cov=spark-jobs/batch --cov=spark-jobs/ml --cov=spark-jobs/streaming --cov=scripts.churn_thresholds --cov=scripts.uci_churn --cov=scripts.uci_blocks --cov=scripts.uci_spark
 ```
 
-Les données et modèles restent locaux. ExtraTrees est sauvegardé dans `models/uci_iran_extra_trees_sklearn.joblib`. La copie locale de la forêt Spark se trouve dans `models/uci_iran_rf_spark.zip`. La forêt Spark de cet essai est sous hdfs://namenode:9000/tmp/uci-c20f8f3099/model. Les scripts UCI atteignent respectivement 90 %, 89 % et 98 % de couverture des lignes. Les 90 tests ont réussi avec les dépendances UCI installées.
+Les données et les modèles autres que la forêt Spark UCI restent locaux. ExtraTrees est sauvegardé dans `models/uci_iran_extra_trees_sklearn.joblib`. La copie locale de la forêt Spark se trouve dans `models/uci_iran_rf_spark.zip`. La forêt Spark de cet essai est sous hdfs://namenode:9000/tmp/uci-c20f8f3099/model. Les scripts UCI atteignent respectivement 90 %, 89 % et 98 % de couverture des lignes. Les 90 tests ont réussi avec les dépendances UCI installées.
 
 ## Intégration après expérimentation
 

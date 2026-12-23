@@ -1,4 +1,5 @@
 """Publish frozen Iranian Churn demo inputs and the trained Spark pipeline."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -7,7 +8,10 @@ import tempfile
 import uuid
 import zipfile
 
-import pandas as pd
+if __package__:
+    from .uci_churn import read, splits
+else:
+    from uci_churn import read, splits
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "/data/models/uci_iran_rf_s3_v1"
@@ -17,46 +21,57 @@ ARCHIVE_SHA = (
 )
 
 
-def demo_rows(df, features):
-    if set(df) != set(features) | {"fold", "label"} or len(features) != 10:
-        raise ValueError("Unexpected UCI schema")
-    if df.groupby(features).fold.nunique().max() != 1:
-        raise ValueError("Profile shared across folds")
-    test = df.loc[df.fold == -1, features].copy()
-    test.insert(0, "customer_id", [f"UCI-{i:04d}" for i in test.index])
-    return test
+HOLDOUT_SHA = (
+    "cead4d167874fa479dcd2799d11f5108b1f607426c9f6a9a9d21952bf07754d7"
+)
 
 
-def deploy():
+def prepare():
     archive = ROOT / "models/uci_iran_rf_spark.zip"
     info = json.loads((ROOT / "reports/uci-results.json").read_text())
-    csv = ROOT / "data/uci/uci563.csv"
-    if hashlib.sha256(csv.read_bytes()).hexdigest() != info["sha256"]:
-        raise ValueError("Unexpected source CSV")
     if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE_SHA:
         raise ValueError("This release requires the evaluated Spark archive")
-    from uci_churn import read, splits
+    csv = ROOT / "data/uci/uci563.csv"
     x, y, groups = read(csv)
+    if hashlib.sha256(csv.read_bytes()).hexdigest() != info["sha256"]:
+        raise ValueError("Unexpected source CSV")
     _, test = next(splits(x, y, groups, 42))
-    df = pd.read_csv(ROOT / "data/uci/uci-folds.csv")
-    rows = demo_rows(df, info["features"])
-    pd.testing.assert_frame_equal(rows.iloc[:, 1:], x.iloc[test])
-    if len(rows) != 622 or not df.label.eq(y).all():
-        raise ValueError("Unexpected test split")
+    rows = x.iloc[test].copy()
+    if len(rows) != 622 or list(rows) != info["features"]:
+        raise ValueError("Unexpected UCI demo schema or size")
+    rows.insert(0, "customer_id", [f"UCI-{i:04d}" for i in rows.index])
+    payload = rows.to_csv(index=False, lineterminator="\n").encode("utf8")
+    if hashlib.sha256(payload).hexdigest() != HOLDOUT_SHA:
+        raise ValueError("Unexpected UCI test split, check requirements-uci.txt")
+    print("Verified Spark model, UCI source and 622 unlabeled holdout rows")
+    return archive, payload
+
+
+def deploy(archive, payload):
+    cmd = ["docker", "exec", "namenode", "hdfs", "dfs"]
+    for dest in (MODEL, DATA):
+        check = subprocess.run(cmd + ["-test", "-e", dest])
+        if check.returncode == 0:
+            raise FileExistsError(dest + " already deployed")
+        if check.returncode != 1:
+            check.check_returncode()
     remote = "/tmp/uci-stage-" + uuid.uuid4().hex
     with tempfile.TemporaryDirectory() as tmp:
         with zipfile.ZipFile(archive) as z:
             z.extractall(tmp)
-        rows.to_csv(Path(tmp) / "input.csv", index=False)
+        (Path(tmp) / "input.csv").write_bytes(payload)
         subprocess.run(["docker", "cp", tmp, "namenode:" + remote],
                        check=True)
     for source, dest in [("uci-spark-model", MODEL), ("input.csv", DATA)]:
-        cmd = ["docker", "exec", "namenode", "hdfs", "dfs"]
-        if subprocess.run(cmd + ["-test", "-e", dest]).returncode == 0:
-            raise FileExistsError(dest + " already deployed")
         subprocess.run(cmd + ["-put", remote + "/" + source, dest], check=True)
         print("Published", dest)
 
 
 if __name__ == "__main__":
-    deploy()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-only", action="store_true",
+                        help="Verify the model and input without Docker or HDFS")
+    args = parser.parse_args()
+    verified = prepare()
+    if not args.check_only:
+        deploy(*verified)

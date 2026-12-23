@@ -34,7 +34,7 @@ telecom-bda/
 ├── requirements.txt                 # Dépendances Python du projet
 ├── pytest.ini / .flake8             # Configuration des tests et du linting PEP8
 ├── data/uci/                        # Données locales et partitions UCI
-├── models/                          # Modèles entraînés locaux
+├── models/                          # Forêt Spark UCI incluse, autres modèles locaux
 ├── logs/                            # Journaux locaux par sprint
 ├── reports/                         # Bilans, mesures et suivi de disponibilité
 ├── docs/

@@ -81,3 +81,16 @@ def test_spark_protocol(tmp_path):
         assert len(report["fold_auc"]) == 5
         assert report["test"]["recall"] == 1.
         pipeline.fit().save.assert_called_once_with("folder/model")
+
+
+def test_airflow_model_is_shipped_and_pinned():
+    import hashlib
+    import zipfile
+    from scripts import deploy_uci_airflow as release
+
+    archive = release.ROOT / "models/uci_iran_rf_spark.zip"
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == release.ARCHIVE_SHA
+    with zipfile.ZipFile(archive) as model:
+        assert model.testzip() is None
+        assert any(n.startswith("uci-spark-model/metadata/")
+                   for n in model.namelist())

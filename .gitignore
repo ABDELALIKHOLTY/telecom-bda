@@ -40,7 +40,8 @@ metastore_db/
 derby.log
 
 # Modèles ML (trop lourds pour Git)
-models/
+models/*
+!/models/uci_iran_rf_spark.zip
 *.pkl
 *.h5
 *.model

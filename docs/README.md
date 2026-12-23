@@ -21,7 +21,7 @@ Les chemins partent de la racine. Les captures documentaires vont dans `docs/cap
 | `models/` | `ibm_telco_rf_spark.zip` pour IBM, `uci_iran_rf_spark.zip` et `uci_iran_extra_trees_sklearn.joblib` pour UCI |
 | `scripts/`, `tests/` | Automatisation et vérifications réutilisables |
 
-Les journaux, données et modèles sont locaux. Après un clonage, suivre les [étapes UCI](../reports/uci-validation.md) pour recréer les partitions et le modèle local. Créer les autres espaces Git à côté du dépôt, par exemple avec `git worktree add ../telecom-bda-experience -b experience`.
+La forêt Spark UCI est incluse dans Git. Les journaux, données et autres modèles restent locaux. Après clonage, suivre le [guide de déploiement](../reports/sprint3-validation.md) ou [rejouer les expériences UCI](../reports/uci-validation.md). Créer les autres espaces Git à côté du dépôt, par exemple avec `git worktree add ../telecom-bda-experience -b experience`.
 
 ## Sprint 1 · Infrastructure
 
