@@ -1,5 +1,7 @@
 # Sprint 3 — Streaming et prédiction des résiliations
 
+[Chapitre Word sur la prédiction](../docs/Rapport_S3.docx) · [Diaporama commenté](../docs/Soutenance_S3.pptx) · [Guide oral et questions du jury](../docs/Guide_Soutenance_S3.md)
+
 **Bilan du 22 décembre 2026** · Branche locale `feature/sprint3-validation`, issue de `develop` au commit `0e3802b`. Le flux détecte les quatre anomalies à chaud et conserve son état après redémarrage. Le modèle dépasse les seuils pondérés. La précision sur les résiliations et la latence à froid restent à améliorer.
 
 ## L5 · Détection réseau
