@@ -1,0 +1,150 @@
+{
+  "run": "s3auditc46e1bf879",
+  "cold_batch_including_hdfs_ms": 10972,
+  "kafka_after_warmup_seconds": [
+    4.115852699964307,
+    2.6804525000043213,
+    2.0466502000344917,
+    2.1106192000443116
+  ],
+  "measurements": [
+    [
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        4.087
+      ],
+      [
+        "CELL_OVERLOAD",
+        625.0,
+        4.091
+      ],
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        4.091
+      ],
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        4.116
+      ],
+      [
+        "HIGH_FAILURE_RATE",
+        40.0,
+        4.116
+      ],
+      [
+        "DATA_SPIKE",
+        1092500.0,
+        4.116
+      ]
+    ],
+    [
+      [
+        "HIGH_FAILURE_RATE",
+        40.0,
+        2.667
+      ],
+      [
+        "DATA_SPIKE",
+        1092500.0,
+        2.667
+      ],
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        2.68
+      ],
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        2.68
+      ],
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        2.68
+      ],
+      [
+        "CELL_OVERLOAD",
+        625.0,
+        2.68
+      ]
+    ],
+    [
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        1.921
+      ],
+      [
+        "HIGH_FAILURE_RATE",
+        40.0,
+        1.925
+      ],
+      [
+        "CELL_OVERLOAD",
+        625.0,
+        1.937
+      ],
+      [
+        "DATA_SPIKE",
+        1092500.0,
+        1.942
+      ],
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        1.942
+      ],
+      [
+        "HIGH_LATENCY",
+        12500.0,
+        2.047
+      ]
+    ],
+    [],
+    [
+      [
+        "CELL_OVERLOAD",
+        510.0,
+        2.1
+      ],
+      [
+        "HIGH_FAILURE_RATE",
+        40.0,
+        2.106
+      ],
+      [
+        "DATA_SPIKE",
+        1092500.0,
+        2.111
+      ]
+    ]
+  ],
+  "restart": "PASS checkpoint restored 510 + 1 = 511",
+  "unit_tests": 80,
+  "coverage_percent": {
+    "airflow/dags/dag_daily_batch_analytics.py": 100.0,
+    "airflow/dags/dag_hourly_cdr_ingestion.py": 100.0,
+    "airflow/dags/dag_utils.py": 100.0,
+    "airflow/dags/dag_weekly_client_ml.py": 100.0,
+    "producers/cdr_producer.py": 94.25,
+    "producers/network_alert_producer.py": 91.18,
+    "spark-jobs/batch/audit_sprint1.py": 88.24,
+    "spark-jobs/batch/batch_utils.py": 78.72,
+    "spark-jobs/batch/benchmark_1m_cdr.py": 82.0,
+    "spark-jobs/batch/job_cdr_ingestion.py": 77.55,
+    "spark-jobs/batch/job_cell_analysis.py": 78.38,
+    "spark-jobs/batch/job_churn_scoring.py": 88.24,
+    "spark-jobs/batch/job_daily_kpi.py": 85.29,
+    "spark-jobs/batch/job_top_clients.py": 73.81,
+    "spark-jobs/batch/verify_sprint1_records.py": 87.88,
+    "spark-jobs/ml/churn_features.py": 100.0,
+    "spark-jobs/ml/train_churn_model.py": 94.89,
+    "spark-jobs/streaming/job_streaming_alerts.py": 96.63
+  },
+  "model": "hdfs://namenode:9000/data/models/churn_model_s3_cv_2212",
+  "active_scores": 5174
+}

@@ -48,8 +48,6 @@ def load_cdr(topic, base, million):
         docker("exec", "spark-master", "/spark/bin/spark-submit",
                "--master", "spark://spark-master:7077",
                "--total-executor-cores", "2", "--executor-memory", "1g",
-               "--packages",
-               "org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0",
                base + "/batch/load_million.py", topic)
         return
     producer = cp.create_producer()
@@ -221,17 +219,16 @@ def main():
         ) complete_weeks;
         SELECT 'active', count(distinct customer_id) FROM client_profile
         WHERE lower(trim(churn)) = 'no';
-        SELECT 'scores', count(distinct p.customer_id)
-        FROM churn_predictions p JOIN client_profile c
-        ON p.customer_id = c.customer_id
-        WHERE lower(trim(c.churn)) = 'no'
-        AND p.churn_probability BETWEEN 0 AND 1;
-        SELECT 'total', count(*) FROM churn_predictions;
+        SELECT 'scores', count(distinct customer_id)
+        FROM uci_churn_predictions
+        WHERE model_version = 'uci_iran_rf_s3_v1'
+        AND churn_probability BETWEEN 0 AND 1;
+        SELECT 'total', count(*) FROM uci_churn_predictions;
     """)
     weeks = 5 if args.million else 1
     for key, count in [("raw", rows), ("daily", rows), ("cells", rows),
-                       ("top", weeks), ("active", 5174), ("scores", 5174),
-                       ("total", 5174), ("bad_kpi", 0), ("bad_cells", 0)]:
+                       ("top", weeks), ("active", 5174), ("scores", 622),
+                       ("total", 622), ("bad_kpi", 0), ("bad_cells", 0)]:
         if f"{key}\t{count}" not in result.splitlines():
             raise RuntimeError("Unexpected value for " + key)
     print("PASS", name)

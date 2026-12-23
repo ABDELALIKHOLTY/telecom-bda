@@ -37,6 +37,11 @@ def test_classify_congestion_levels():
 
 def test_classify_churn_risk_segments():
     """Verifie la segmentation du risque de churn."""
+    assert bu.classify_churn_risk(0.31) == "LOW"
+    assert bu.classify_churn_risk(0.310001) == "MEDIUM"
+    assert bu.classify_churn_risk(0.69) == "MEDIUM"
+    assert bu.classify_churn_risk(0.70) == "HIGH"
+    assert bu.classify_churn_risk(0.35, threshold=0.50) == "LOW"
     assert bu.classify_churn_risk(0.85) == "HIGH"
     assert bu.classify_churn_risk(0.55) == "MEDIUM"
     assert bu.classify_churn_risk(0.15) == "LOW"

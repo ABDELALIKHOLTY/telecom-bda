@@ -3,7 +3,7 @@ from __future__ import division, print_function
 
 """Job Spark Batch : scoring de churn hebdomadaire (CDC 4.3, 4.5).
 
-Charge le modele MLlib sauvegarde dans /data/models/churn_model_v1/ et
+Charge le modele MLlib sauvegarde dans /data/models/churn_model_s3_cv_2212/ et
 ecrit les predictions dans /data/processed/ et Hive churn_predictions.
 """
 
@@ -20,16 +20,20 @@ if ML_DIR not in sys.path:
 from batch_utils import (  # noqa: E402
     PROCESSED_BASE_PATH,
     classify_churn_risk,
+    score_and_risk,
     create_spark_session,
     save_processed_and_hive,
 )
 from churn_features import prepare_client_features  # noqa: E402
 
 CHURN_DATASET_PATH = "hdfs://namenode:9000/data/ml/churn_dataset"
-CHURN_MODEL_PATH = "hdfs://namenode:9000/data/models/churn_model_v1"
+CHURN_MODEL_PATH = os.environ.get(
+    "CHURN_MODEL_PATH",
+    "hdfs://namenode:9000/data/models/churn_model_s3_cv_2212"
+)
 CHURN_PRED_PARQUET = "{}/churn_predictions".format(PROCESSED_BASE_PATH)
 CHURN_PRED_TABLE = "telecom_bda.churn_predictions"
-MODEL_VERSION = "v1"
+MODEL_VERSION = "s3_cv_2212"
 
 
 def format_predictions(
@@ -37,22 +41,8 @@ def format_predictions(
 ):
     """Formate les colonnes selon le schema Hive churn_predictions."""
     from pyspark.sql import functions as F
-    from pyspark.sql.types import DoubleType
 
-    prob_udf = F.udf(
-        lambda v: float(v[1]) if v is not None and len(v) > 1 else 0.0,
-        DoubleType(),
-    )
-
-    with_prob = scored_df.withColumn(
-        "churn_probability", F.round(prob_udf(F.col("probability")), 4)
-    )
-    risk_expr = (
-        F.when(F.col("churn_probability") >= 0.70, F.lit("HIGH"))
-        .when(F.col("churn_probability") >= 0.40, F.lit("MEDIUM"))
-        .otherwise(F.lit("LOW"))
-    )
-
+    with_prob, risk_expr = score_and_risk(scored_df)
     return with_prob.select(
         F.lit(prediction_date).alias("prediction_date"),
         F.col("customerID").alias("customer_id"),
@@ -118,7 +108,11 @@ def run_job(
     scored_df = model.transform(features_df)
 
     today = datetime.now().strftime("%Y-%m-%d")
-    pred_df = format_predictions(scored_df, today)
+    version = os.path.basename(model_path.rstrip("/"))
+    if version.startswith("churn_model_"):
+        version = version[len("churn_model_"):]
+    print("[job_churn_scoring] model_version={}".format(version))
+    pred_df = format_predictions(scored_df, today, model_version=version)
     pred_df.persist()
     try:
         count = pred_df.count()

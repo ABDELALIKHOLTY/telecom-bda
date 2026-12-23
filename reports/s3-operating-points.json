@@ -1,0 +1,65 @@
+{
+  "validation": {
+    "at70": {
+      "threshold": 0.34395451769567315,
+      "precision": 0.5779325120514194,
+      "recall": 0.700194678780013,
+      "tp": 1079,
+      "fp": 788,
+      "fn": 462
+    },
+    "at75": {
+      "threshold": 0.6021011018233319,
+      "precision": 0.7504621072088724,
+      "recall": 0.263465282284231,
+      "tp": 406,
+      "fp": 135,
+      "fn": 1135
+    },
+    "joint": false
+  },
+  "historical_test": {
+    "current": {
+      "threshold": 0.31,
+      "precision": 0.5488069414316703,
+      "recall": 0.7713414634146342,
+      "tp": 253,
+      "fp": 208,
+      "fn": 75
+    },
+    "old": {
+      "threshold": 0.5,
+      "precision": 0.6652542372881356,
+      "recall": 0.47865853658536583,
+      "tp": 157,
+      "fp": 79,
+      "fn": 171
+    },
+    "at70": {
+      "threshold": 0.34395451769567315,
+      "precision": 0.5775656324582339,
+      "recall": 0.7378048780487805,
+      "tp": 242,
+      "fp": 177,
+      "fn": 86
+    },
+    "at75": {
+      "threshold": 0.6021011018233319,
+      "precision": 0.7835820895522388,
+      "recall": 0.3201219512195122,
+      "tp": 105,
+      "fp": 29,
+      "fn": 223
+    }
+  },
+  "alerts_by_contract": {
+    "false_positive": {
+      "Month-to-month": 207,
+      "One year": 1
+    },
+    "true_positive": {
+      "Month-to-month": 252,
+      "One year": 1
+    }
+  }
+}

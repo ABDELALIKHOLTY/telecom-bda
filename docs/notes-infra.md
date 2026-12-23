@@ -58,11 +58,11 @@ python -m pytest -q tests/test_cdr_producer.py tests/test_network_alert_producer
 
 ## Limites
 
-Hive 3.1.3 est déployé. Python hôte 3.13.5, Python des conteneurs Spark 3.7.7 (écart au minimum 3.9). Le disque C: présente moins de 50 Go libres (§6.1). La réplication 2 protège les blocs HDFS. Trois brokers répliquent les trois topics métier. ZooKeeper, le NameNode et l’hôte Docker restent uniques. Le test de panne a réussi par IP après un échec de résolution par nom. Les journaux locaux ne sont pas publiés automatiquement.
+Hive 3.1.3 est déployé. Python hôte 3.13.5, Python des conteneurs Spark 3.10.22 (Spark 3.5.5). Le disque C: présente moins de 50 Go libres (§6.1). La réplication 2 protège les blocs HDFS. Trois brokers répliquent les trois topics métier. ZooKeeper, le NameNode et l’hôte Docker restent uniques. Le test de panne a réussi par IP après un échec de résolution par nom. Les journaux locaux ne sont pas publiés automatiquement.
 
 ## Exploitation
 
-Le socle comprend 14 services, auxquels s’ajoutent le suivi, Jupyter et les quatre services Airflow. Au total, Compose déclare 20 services dont airflow-init à exécution unique. Un seul hôte simule la panne d’un processus. Un arrêt de cet hôte affecte toutes les répliques.
+Le socle comprend 14 services, auxquels s’ajoutent le suivi, Jupyter, les quatre services Airflow et le profil streaming optionnel. Au total, Compose déclare 21 services dont airflow-init à exécution unique. Un seul hôte simule la panne d’un processus. Un arrêt de cet hôte affecte toutes les répliques.
 
 ### Kafka
 
@@ -78,7 +78,7 @@ python scripts/kafka_failure.py --stop-kafka3
 
 Le test interrompt réellement kafka3, puis le redémarre dans un bloc finally. Il faut le lancer en dehors des autres traitements. Il écrit 100 messages avant l’arrêt, 100 pendant et 100 après. Il vérifie la lecture ordonnée, les offsets et la resynchronisation des trois répliques. Si le processus de test est interrompu brutalement, exécuter `docker compose start kafka3`.
 
-Le journal local de panne `reports/kafka-failure.log` confirme les 300 messages en ordre sans perte, dont 100 écrits pendant la panne. L’audit de charge s1-20261222141014 a confirmé 51 000 CDR en 300,015 s et 51 000 identifiants distincts à la relecture.
+Le journal local de panne `logs/sprint1/kafka-failure.log` confirme les 300 messages en ordre sans perte, dont 100 écrits pendant la panne. L’audit de charge s1-20261222141014 a confirmé 51 000 CDR en 300,015 s et 51 000 identifiants distincts à la relecture.
 
 ### Disponibilité
 
@@ -106,8 +106,8 @@ docker compose exec -T hive-metastore bash /start.sh schema -validate
 docker exec hive-server beeline -u jdbc:hive2://localhost:10000 -n root -e 'set fs.defaultFS; show databases;'
 ```
 
-Le volume historique telecom-bda_hive_pg_data, l’archive reports/s1-hive-backup.dump et la configuration reports/pre-hive3.yml sont conservés localement. En cas de retour arrière, suspendre les écritures, sauvegarder le catalogue récent et comparer les changements depuis la migration avant de réactiver les trois anciens services avec leur ancien volume. Les deux générations utilisent les mêmes données HDFS. Ne pas activer deux catalogues en écriture simultanément.
+Le volume historique telecom-bda_hive_pg_data, l’archive ../telecom-bda-local/sauvegardes/s1-hive-backup.dump et la configuration ../telecom-bda-local/sauvegardes/pre-hive3.yml sont conservés localement. En cas de retour arrière, suspendre les écritures, sauvegarder le catalogue récent et comparer les changements depuis la migration avant de réactiver les trois anciens services avec leur ancien volume. Les deux générations utilisent les mêmes données HDFS. Ne pas activer deux catalogues en écriture simultanément.
 
 ### Preuves complémentaires du Sprint 1
 
-Le test isolé scripts/sprint1-failure.ps1 a vérifié la lecture pendant la panne, le retour à deux copies puis l’ajout à chaud d’un troisième DataNode avec trois répliques. Le cluster principal conserve deux DataNodes. Les résultats figurent dans reports/sprint1-scale.log. La mesure de disponibilité commence le 22 décembre. Les interruptions de collecte interdisent de certifier un taux supérieur à 99 % sur toute la période.
+Le test isolé scripts/sprint1-failure.ps1 a vérifié la lecture pendant la panne, le retour à deux copies puis l’ajout à chaud d’un troisième DataNode avec trois répliques. Le cluster principal conserve deux DataNodes. Les résultats figurent dans logs/sprint1/sprint1-scale.log. La mesure de disponibilité commence le 22 décembre. Les interruptions de collecte interdisent de certifier un taux supérieur à 99 % sur toute la période.

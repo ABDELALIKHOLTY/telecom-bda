@@ -31,10 +31,10 @@ KAFKA_BOOTSTRAP = "kafka:9092,kafka2:9092,kafka3:9092"
 TOPIC_CDR = "cdr-events"
 TOPIC_ALERTS = "network-alerts"
 ALERTS_PARQUET_PATH = (
-    "hdfs://namenode:9000/data/processed/streaming_alerts"
+    "hdfs://namenode:9000/data/processed/streaming_alerts_v3"
 )
 CHECKPOINT_PATH = (
-    "hdfs://namenode:9000/data/checkpoints/streaming_alerts"
+    "hdfs://namenode:9000/data/checkpoints/streaming_alerts_v3"
 )
 
 CELL_OVERLOAD_THRESHOLD = 500
@@ -67,228 +67,104 @@ def get_cdr_schema():
     ])
 
 
-def _format_alert_df(
-    df,
-    alert_type,
-    severity,
-    threshold_val,
-    metric_col,
-    cell_expr,
-    zone_expr,
-    desc_expr,
-):
-    """Normalise un DataFrame d'anomalies vers le schema unifie d'alertes."""
+def stateful_alerts(events, cells, config):
+    """Sliding event-time windows with a single checkpointed state store.
+
+    Keep the first window ending after the latest event per key. This
+    prevents a single burst emitting six equivalent overload alarms.
+    """
     from pyspark.sql import functions as F
 
-    return df.select(
-        F.expr("uuid()").alias("alert_id"),
-        F.date_format(
-            F.current_timestamp(), "yyyy-MM-dd HH:mm:ss"
-        ).alias("detected_at"),
-        F.lit(alert_type).alias("alert_type"),
-        cell_expr.alias("cell_id"),
-        zone_expr.alias("zone"),
-        F.lit(severity).alias("severity"),
-        F.round(metric_col.cast("double"), 2).alias("metric_value"),
-        F.lit(float(threshold_val)).alias("threshold"),
-        desc_expr.alias("description"),
+    c = F.col
+    base = events.join(
+        F.broadcast(cells.select("cell_id", "zone")), "cell_id", "left"
+    ).fillna({"zone": "Inconnue"})
+    stamp = c("call_timestamp").cast("long")
+    long_call = c("duration_sec") >= config["latency_sec"]
+    kinds = F.array(
+        F.lit("CELL_OVERLOAD"), F.lit("HIGH_FAILURE_RATE"),
+        F.when(c("call_type") == "DATA", "DATA_SPIKE"),
+        F.when(long_call, "HIGH_LATENCY"),
+    )
+    # SQL expressions avoid Python UDF serialization on the event path.
+    kind = c("alert_type")
+    data = kind == "DATA_SPIKE"
+    overload = kind == "CELL_OVERLOAD"
+    failure = kind == "HIGH_FAILURE_RATE"
+    seconds = (F.when(overload, 60).when(failure, 300)
+               .when(data, 3600).otherwise(1))
+    # Epoch-aligned half-open intervals, including across hour boundaries.
+    step = (F.when(overload, 10).when(failure, 60)
+            .when(data, 300).otherwise(1))
+    last = F.floor(stamp / step) * step
+    starts = F.sequence(last - seconds + step, last, step.cast("long"))
+    rows = (base.withColumn("alert_type", F.explode(kinds))
+            .filter(kind.isNotNull())
+            .withColumn("scope", F.when(data, "ZONE_WIDE")
+                        .otherwise(c("cell_id")))
+            .withColumn("bucket", F.explode(starts))
+            .withColumn("window_start", c("bucket").cast("timestamp"))
+            .withWatermark("window_start", "3610 seconds")
+            .withColumn("event", F.when(kind == "HIGH_LATENCY", c("call_id"))
+                        .otherwise(F.lit(""))))
+    agg = rows.groupBy(
+        "window_start",
+        "alert_type", "zone", "scope", "bucket", "event",
+    ).agg(
+        F.max(stamp).alias("latest"), F.count("*").alias("n"),
+        F.sum(F.when(c("status") == "FAILED", 1).otherwise(0)).alias("bad"),
+        F.sum("data_mb").alias("mb"), F.max("duration_sec").alias("duration"),
+    )
+    metric = (F.when(overload, c("n")).when(failure, 100.0*c("bad")/c("n"))
+              .when(data, c("mb")).otherwise(c("duration")))
+    threshold = (F.when(overload, config["overload_threshold"])
+                 .when(failure, config["failure_rate_pct"])
+                 .when(data, config["data_spike_mb"])
+                 .otherwise(config["latency_sec"]))
+    above = ((metric > threshold) | (kind == "HIGH_LATENCY"))
+    keep = above & (~failure | (c("n") >= config["min_calls"]))
+    # Only emit the rolling interval anchored at the last observed step.
+    keep = keep & (c("latest") >= c("bucket") + seconds - step)
+    key = F.concat_ws("|", kind, "zone", "scope", "bucket", "event")
+    return agg.filter(keep).select(
+        F.sha2(key, 256).alias("alert_id"),
+        F.date_format(F.current_timestamp(), "yyyy-MM-dd HH:mm:ss")
+        .alias("detected_at"),
+        kind, c("scope").alias("cell_id"), "zone",
+        F.when(overload | data, "ALERTE ROUGE").otherwise("ALERTE")
+        .alias("severity"),
+        F.round(metric.cast("double"), 2).alias("metric_value"),
+        threshold.cast("double").alias("threshold"),
+        F.concat_ws(" ", kind, "scope", "zone", F.from_unixtime(c("bucket")))
+        .alias("description"),
     )
 
 
-def detect_cell_overload(enriched_df, threshold=CELL_OVERLOAD_THRESHOLD):
-    """Anomalie 1 : > 500 appels/minute sur une cellule -> ALERTE ROUGE."""
+def publish(alerts, batch_id):
+    """Emit updates with stable Kafka keys and replay-safe Parquet paths."""
     from pyspark.sql import functions as F
 
-    agg = (
-        enriched_df.groupBy(
-            F.window("call_timestamp", "1 minute").alias("win"),
-            "cell_id",
-            "zone",
-        )
-        .agg(F.count("*").alias("call_count"))
-        .filter(F.col("call_count") > threshold)
-    )
-    return _format_alert_df(
-        agg,
-        alert_type="CELL_OVERLOAD",
-        severity="ALERTE ROUGE",
-        threshold_val=threshold,
-        metric_col=F.col("call_count"),
-        cell_expr=F.col("cell_id"),
-        zone_expr=F.col("zone"),
-        desc_expr=F.concat(
-            F.lit("Surcharge cellule "),
-            F.col("cell_id"),
-            F.lit(" : "),
-            F.col("call_count"),
-            F.lit(" appels/min"),
-        ),
-    )
-
-
-def detect_high_failure_rate(
-    enriched_df,
-    threshold_pct=FAILURE_RATE_THRESHOLD_PCT,
-    min_calls=MIN_CALLS_FOR_FAILURE_RATE,
-):
-    """Anomalie 2 : > 15% d'appels FAILED sur fenetre de 5 min -> ALERTE."""
-    from pyspark.sql import functions as F
-
-    agg = (
-        enriched_df.groupBy(
-            F.window("call_timestamp", "5 minutes").alias("win"),
-            "cell_id",
-            "zone",
-        )
-        .agg(
-            F.count("*").alias("total_calls"),
-            F.sum(
-                F.when(F.col("status") == "FAILED", 1).otherwise(0)
-            ).alias("failed_calls"),
-        )
-        .filter(F.col("total_calls") >= min_calls)
-        .withColumn(
-            "failure_rate_pct",
-            (F.col("failed_calls") * 100.0) / F.col("total_calls"),
-        )
-        .filter(F.col("failure_rate_pct") > threshold_pct)
-    )
-    return _format_alert_df(
-        agg,
-        alert_type="HIGH_FAILURE_RATE",
-        severity="ALERTE",
-        threshold_val=threshold_pct,
-        metric_col=F.col("failure_rate_pct"),
-        cell_expr=F.col("cell_id"),
-        zone_expr=F.col("zone"),
-        desc_expr=F.concat(
-            F.lit("Taux d'echec eleve sur "),
-            F.col("cell_id"),
-            F.lit(" : "),
-            F.round(F.col("failure_rate_pct"), 2),
-            F.lit("%"),
-        ),
-    )
-
-
-def detect_data_spike(enriched_df, threshold_mb=DATA_SPIKE_THRESHOLD_MB):
-    """Anomalie 3 : > 1 TB/heure sur une zone -> ALERTE ROUGE."""
-    from pyspark.sql import functions as F
-
-    agg = (
-        enriched_df.filter(F.col("call_type") == "DATA")
-        .groupBy(F.window("call_timestamp", "1 hour").alias("win"), "zone")
-        .agg(F.sum("data_mb").alias("total_data_mb"))
-        .filter(F.col("total_data_mb") > threshold_mb)
-    )
-    return _format_alert_df(
-        agg,
-        alert_type="DATA_SPIKE",
-        severity="ALERTE ROUGE",
-        threshold_val=threshold_mb,
-        metric_col=F.col("total_data_mb"),
-        cell_expr=F.lit("ZONE_WIDE"),
-        zone_expr=F.col("zone"),
-        desc_expr=F.concat(
-            F.lit("Pic DATA sur zone "),
-            F.col("zone"),
-            F.lit(" : "),
-            F.round(F.col("total_data_mb") / 1024.0, 2),
-            F.lit(" GB/h"),
-        ),
-    )
-
-
-def detect_high_latency(
-    enriched_df, threshold_sec=HIGH_LATENCY_THRESHOLD_SEC
-):
-    """Anomalie 4 : duree d'appel anormalement elevee / timeout -> ALERTE."""
-    from pyspark.sql import functions as F
-
-    anomalies = enriched_df.filter(
-        F.col("duration_sec") >= threshold_sec
-    )
-    return _format_alert_df(
-        anomalies,
-        alert_type="HIGH_LATENCY",
-        severity="ALERTE",
-        threshold_val=threshold_sec,
-        metric_col=F.col("duration_sec"),
-        cell_expr=F.col("cell_id"),
-        zone_expr=F.col("zone"),
-        desc_expr=F.concat(
-            F.lit("Latence/timeout sur "),
-            F.col("cell_id"),
-            F.lit(" : "),
-            F.col("duration_sec"),
-            F.lit(" s"),
-        ),
-    )
-
-
-def detect_all_anomalies(enriched_df, config):
-    """Combine les 4 detecteurs CDC en un DataFrame d'alertes unifie."""
-    a1 = detect_cell_overload(enriched_df, config["overload_threshold"])
-    a2 = detect_high_failure_rate(
-        enriched_df, config["failure_rate_pct"], config["min_calls"]
-    )
-    a3 = detect_data_spike(enriched_df, config["data_spike_mb"])
-    a4 = detect_high_latency(enriched_df, config["latency_sec"])
-    return a1.unionByName(a2).unionByName(a3).unionByName(a4)
-
-
-def process_microbatch(
-    batch_df,
-    batch_id,
-    cells_df,
-    config,
-    kafka_bootstrap=KAFKA_BOOTSTRAP,
-    alerts_topic=TOPIC_ALERTS,
-    parquet_path=ALERTS_PARQUET_PATH,
-):
-    """Traite un micro-batch CDR et publie les alertes vers Kafka et HDFS."""
-    from pyspark.sql import functions as F
-
-    start_time = time.time()
-    cdr_count = batch_df.count()
-    if cdr_count == 0:
-        return 0
-
-    enriched = batch_df.join(
-        F.broadcast(cells_df.select("cell_id", "zone")),
-        on="cell_id",
-        how="left",
-    ).withColumn("zone", F.coalesce(F.col("zone"), F.lit("Inconnue")))
-
-    enriched.cache()
-    alerts_df = detect_all_anomalies(enriched, config)
-    alert_count = alerts_df.count()
-
-    if alert_count > 0:
-        latency_ms = round((time.time() - start_time) * 1000.0, 2)
-        out_df = alerts_df.withColumn(
-            "processing_latency_ms", F.lit(latency_ms)
-        )
-        kafka_out = out_df.select(
-            F.col("alert_id").cast("string").alias("key"),
-            F.to_json(F.struct("*")).alias("value"),
-        )
-        (
-            kafka_out.write.format("kafka")
-            .option("kafka.bootstrap.servers", kafka_bootstrap)
-            .option("topic", alerts_topic)
-            .save()
-        )
-        out_df.write.mode("append").parquet(parquet_path)
-
-    enriched.unpersist()
-    total_ms = round((time.time() - start_time) * 1000.0, 2)
-    print(
-        "[Streaming Batch {}] cdrs={} | alertes={} | latence={} ms".format(
-            batch_id, cdr_count, alert_count, total_ms
-        )
-    )
-    return alert_count
+    started = time.monotonic()
+    alerts.persist()
+    try:
+        count = alerts.count()  # Consume every partition of the state store.
+        if count:
+            out = alerts.withColumn(
+                "processing_latency_ms",
+                F.lit(round((time.monotonic() - started) * 1000, 2)),
+            )
+            (out.selectExpr("alert_id AS key", "to_json(struct(*)) AS value")
+             .write.format("kafka")
+             .option("kafka.bootstrap.servers", KAFKA_BOOTSTRAP)
+             .option("topic", TOPIC_ALERTS).option("kafka.acks", "all")
+             .save())
+            path = ALERTS_PARQUET_PATH + "/batch_id=" + str(batch_id)
+            out.write.mode("overwrite").parquet(path)
+        print("[Streaming Batch {}] alertes={} elapsed_ms={:.0f}".format(
+            batch_id, count, (time.monotonic() - started)*1000), flush=True)
+        return count
+    finally:
+        alerts.unpersist()
 
 
 def parse_args():
@@ -304,8 +180,8 @@ def parse_args():
     parser.add_argument(
         "--trigger-seconds",
         type=int,
-        default=2,
-        help="Intervalle micro-batch en secondes (< 5s, defaut: 2)",
+        default=1,
+        help="Intervalle micro-batch en secondes (< 5s, defaut: 1)",
     )
     parser.add_argument(
         "--starting-offsets",
@@ -348,25 +224,19 @@ def parse_args():
 def run_streaming(args):
     """Demarre le flux Spark Structured Streaming depuis Kafka cdr-events."""
     from pyspark.sql import functions as F
-    from pyspark.sql.types import (
-        DoubleType,
-        StringType,
-        StructField,
-        StructType,
-    )
 
     spark = create_spark_session(
-        "Streaming_Network_Alerts", enable_hive=False, shuffle_partitions=4
+        "Streaming_Network_Alerts", enable_hive=False, shuffle_partitions=2
     )
-    cell_rows = build_cell_metadata_rows(500)
-    cell_schema = StructType([
-        StructField("cell_id", StringType(), False),
-        StructField("zone", StringType(), False),
-        StructField("city", StringType(), False),
-        StructField("latitude", DoubleType(), False),
-        StructField("longitude", DoubleType(), False),
-    ])
-    cells_df = spark.createDataFrame(cell_rows, schema=cell_schema).cache()
+    # No empty state batches between traffic bursts. Watermark cleanup
+    # resumes with the next data batch.
+    spark.conf.set("spark.sql.streaming.noDataMicroBatches.enabled", "false")
+    # Only the two trusted, generated reference columns are needed.
+    # VALUES creates a JVM LocalRelation without launching Python workers.
+    pairs = ["('{}','{}')".format(cell, zone)
+             for cell, zone, *_ in build_cell_metadata_rows(500)]
+    cells_df = spark.sql("SELECT * FROM VALUES " + ",".join(pairs)
+                         + " AS cells(cell_id, zone)")
 
     config = {
         "overload_threshold": args.overload_threshold,
@@ -381,7 +251,7 @@ def run_streaming(args):
         .option("kafka.bootstrap.servers", KAFKA_BOOTSTRAP)
         .option("subscribe", TOPIC_CDR)
         .option("startingOffsets", args.starting_offsets)
-        .option("failOnDataLoss", "false")
+        .option("failOnDataLoss", "true")
         .load()
     )
 
@@ -398,17 +268,15 @@ def run_streaming(args):
             F.coalesce(
                 F.to_timestamp(F.col("call_start"), "yyyy-MM-dd HH:mm:ss"),
                 F.to_timestamp(F.col("call_start")),
-                F.current_timestamp(),
             ),
         )
-        .withWatermark("call_timestamp", "10 seconds")
+        .filter(F.col("call_timestamp").isNotNull())
     )
 
-    writer = parsed_stream.writeStream.option(
-        "checkpointLocation", CHECKPOINT_PATH
-    ).foreachBatch(
-        lambda df, bid: process_microbatch(df, bid, cells_df, config)
-    )
+    updates = stateful_alerts(parsed_stream, cells_df, config)
+    writer = (updates.writeStream.outputMode("update")
+              .option("checkpointLocation", CHECKPOINT_PATH)
+              .foreachBatch(publish))
 
     if args.once:
         query = writer.trigger(once=True).start()

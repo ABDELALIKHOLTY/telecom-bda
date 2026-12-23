@@ -2,14 +2,14 @@
 param([ValidatePattern('^s1-[0-9]{14}$')][string]$Resume)
 Push-Location (Join-Path $PSScriptRoot '..')
 $run = if ($Resume) { $Resume } else { "s1-" + (Get-Date -Format yyyyMMddHHmmss) }
-New-Item -ItemType Directory -Force reports | Out-Null
-$log = "reports/$run.log"
+New-Item -ItemType Directory -Force logs/sprint1 | Out-Null
+$log = "logs/sprint1/$run.log"
 function Write-AuditLine([string]$Line) {
     $Line | Tee-Object -FilePath $log -Append
 }
 function Invoke-AuditCheck([string]$Name, [scriptblock]$Command, [string[]]$Patterns = @()) {
     Write-AuditLine "[$Name] $(Get-Date -Format o)"
-    $lines = & $Command 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath "reports/$run-$Name.log"
+    $lines = & $Command 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath "logs/sprint1/$run-$Name.log"
     $code = $LASTEXITCODE
     $lines | Tee-Object -FilePath $log -Append
     if ($code -ne 0) { throw "$Name exited $code" }
@@ -33,20 +33,20 @@ try {
     Invoke-AuditCheck tests { python -m pytest -q tests/test_cdr_producer.py tests/test_job_cdr_ingestion.py tests/test_network_alert_producer.py }
     if ($Resume) {
         foreach ($stage in 'load','hdfs') {
-            $previous = Get-Content "reports/$run-$stage.log" -ErrorAction Stop
+            $previous = Get-Content "logs/sprint1/$run-$stage.log" -ErrorAction Stop
             if (-not ($previous -match "\[PASS\] $stage$")) { throw "Incomplete $stage evidence" }
             $previous | Tee-Object -FilePath $log -Append
         }
     } else {
         Invoke-AuditCheck roles { docker exec namenode bash /opt/scripts/roles.sh }
         Invoke-AuditCheck hdfs { docker exec namenode bash /opt/scripts/audit-s1.sh $run }
-        '[PASS] hdfs' | Tee-Object -FilePath "reports/$run-hdfs.log" -Append
+        '[PASS] hdfs' | Tee-Object -FilePath "logs/sprint1/$run-hdfs.log" -Append
         Invoke-AuditCheck load { python -u scripts/sprint1_load.py $run }
-        '[PASS] load' | Tee-Object -FilePath "reports/$run-load.log" -Append
+        '[PASS] load' | Tee-Object -FilePath "logs/sprint1/$run-load.log" -Append
     }
     Invoke-AuditCheck replicas { docker exec namenode bash /opt/scripts/check-replicas.sh $run }
-    Invoke-AuditCheck spark { docker exec spark-master /spark/bin/spark-submit --master spark://spark-master:7077 --conf spark.cores.max=2 --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0 /opt/spark-jobs/batch/audit_sprint1.py $run } @('PASS Spark ingestion')
-    Invoke-AuditCheck compare { docker exec spark-master /spark/bin/spark-submit --master 'local[2]' --conf spark.sql.shuffle.partitions=4 --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0 /opt/spark-jobs/batch/verify_sprint1_records.py $run } @('PASS Kafka and Parquet match')
+    Invoke-AuditCheck spark { docker exec spark-master /spark/bin/spark-submit --master spark://spark-master:7077 --conf spark.cores.max=2 /opt/spark-jobs/batch/audit_sprint1.py $run } @('PASS Spark ingestion')
+    Invoke-AuditCheck compare { docker exec spark-master /spark/bin/spark-submit --master 'local[2]' --conf spark.sql.shuffle.partitions=4 /opt/spark-jobs/batch/verify_sprint1_records.py $run } @('PASS Kafka and Parquet match')
     Write-AuditLine '[SKIP] Live DataNode shutdown on shared cluster'
     Write-AuditLine '[PASS] Sprint 1 automated checks'
 } catch {

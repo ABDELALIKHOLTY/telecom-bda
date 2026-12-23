@@ -44,8 +44,8 @@ def test_documented_services():
     compose = (DOCS.parent / "docker-compose.yml").read_text(encoding="utf8")
     services = compose.split("\nservices:\n", 1)[1]
     names = set(re.findall(r"^  ([a-z0-9-]+):\s*$", services, re.M))
-    extras = {"monitoring", "jupyter", "airflow-init", "airflow-webserver",
-              "airflow-scheduler", "airflow-postgres"}
+    extras = {"monitoring", "streaming", "jupyter", "airflow-init",
+              "airflow-webserver", "airflow-scheduler", "airflow-postgres"}
     assert extras <= names
     uml = (DOCS / "sprint1-uml.md").read_text(encoding="utf8")
     assert f"{len(names - extras)} services parmi les {len(names)}" in uml

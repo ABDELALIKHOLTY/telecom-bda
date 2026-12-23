@@ -8,7 +8,7 @@ Plateforme Big Data distribuée pour l'ingestion, le stockage, la validation qua
 | :--- | :--- | :--- |
 | **Ingestion temps réel** | Apache Kafka, Zookeeper, Python (`kafka-python`, `Faker`) | 3 brokers, 3 partitions par topic, 3 répliques. Simulateur CDR vers `cdr-events` et `billing-events` |
 | **Stockage distribué** | Hadoop HDFS (1 NameNode, 2 DataNodes) | Stockage Parquet partitionné, réplication = 2, ACL HDFS, rétention chaud/tiède/froid |
-| **Calcul & Ressources** | Apache Spark 3.0 (Master/Worker), YARN (RM/NM) | Ingestion Kafka → HDFS avec contrôle qualité (§5.2) et quarantaine |
+| **Calcul & Ressources** | Apache Spark 3.5.5 (Master/Worker), YARN (RM/NM) | Ingestion Kafka → HDFS avec contrôle qualité (§5.2) et quarantaine |
 | **Entrepôt & Métadonnées** | Apache Hive (HiveServer2, Metastore, PostgreSQL) | Exposition SQL sur les données HDFS |
 | **Qualité & Audit** | `pytest`, `pytest-cov`, `flake8`, Bash | Couverture >= 70 % (86 % sur les trois modules S1), PEP8 strict, audit A → Z |
 
@@ -29,11 +29,16 @@ Lancer `python scripts/check_cdc_s1.py` pour contrôler les versions déployées
 
 ```text
 telecom-bda/
-├── docker-compose.yml               # 14 services S1, suivi et extensions (20 déclarés) (persistance Kafka/ZK/HDFS)
+├── docker-compose.yml               # 14 services S1, suivi et extensions (21 déclarés) (persistance Kafka/ZK/HDFS)
 ├── hadoop.env                       # Configuration Hadoop (dfs.replication=2, ACL activées)
 ├── requirements.txt                 # Dépendances Python du projet
 ├── pytest.ini / .flake8             # Configuration des tests et du linting PEP8
+├── data/uci/                        # Données locales et partitions UCI
+├── models/                          # Forêt Spark UCI incluse, autres modèles locaux
+├── logs/                            # Journaux locaux par sprint
+├── reports/                         # Bilans, mesures et suivi de disponibilité
 ├── docs/
+│   ├── README.md                    # Index des livrables S1 à S3
 │   ├── captures/architecture-lambda.png
 │   ├── notes-infra.md
 │   └── sprint1-uml.md               # Cas d'utilisation, Séquence, Activité, Classes, Déploiement
@@ -80,7 +85,6 @@ python producers/cdr_producer.py --duration 5
 # Ingérer et filtrer les CDR vers /data/raw/cdr et /data/rejected/cdr
 docker exec -it spark-master /spark/bin/spark-submit \
   --master spark://spark-master:7077 \
-  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0 \
   /opt/spark-jobs/batch/job_cdr_ingestion.py --once
 ```
 
@@ -103,10 +107,21 @@ flake8 producers spark-jobs tests
 
 ## Choix Techniques & Écarts Maîtrisés (CDC §3.3 & §4.1)
 
-* **Hive 3.1.3** — Catalogue PostgreSQL 13, tables sur HDFS et client Spark 3.0.0. Voir le [guide Hive](docs/notes-infra.md#hive-313).
+* **Hive 3.1.3** — Catalogue PostgreSQL 13, tables sur HDFS et client Spark 3.5.5. Voir le [guide Hive](docs/notes-infra.md#hive-313).
 * **Kafka 3.3** — Trois brokers sur les ports locaux 29092 à 29094, trois partitions et trois répliques par topic métier, deux répliques synchronisées nécessaires et producteurs Python idempotents avec `acks=all`. [Exploitation et migration Hive](docs/notes-infra.md#exploitation).
 * **Schéma Parquet `/data/raw/cdr` & alignement Sprint 2 (`call_timestamp`) :** En plus des 9 champs CDR du CDC (§4.1) et des colonnes de partitionnement (`year`, `month`, `day`), `job_cdr_ingestion.py` conserve la colonne parsée `call_timestamp` (`TIMESTAMP`) dans les fichiers Parquet. La table externe Hive `cdr_raw` déclare cette colonne dans le DDL.
 
 ## Sprint 2 — Traitement batch
 
 Le [rapport de validation](reports/sprint2-validation.md) détaille les cinq jobs, les trois DAGs Airflow, le chronométrage et les tests de bout en bout avec le producteur du Sprint 1.
+
+## Sprint 3 — Streaming et MLlib
+
+[Validation et reproduction](reports/sprint3-validation.md) · [Rapport L6](docs/L6_Sprint3.pdf) · [Notebook](notebooks/churn_prediction_mllib.ipynb)
+
+
+### Streaming v3 et Spark 3.5.5
+
+Le [guide de migration et de mesure](reports/streaming-v3.md) décrit le service optionnel, les fenêtres glissantes, les checkpoints et les limites du démarrage à froid.
+
+[Scoring Airflow du Sprint 3 et comparaison IBM / Iranian Churn](reports/sprint3-validation.md)

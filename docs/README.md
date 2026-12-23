@@ -1,4 +1,29 @@
-# TelecomBDA · Dossier du Sprint 1
+# TelecomBDA · Documentation et livrables
+
+[Bilan des tests S1 à S3 avant le Sprint 4](../reports/validation-s1-s3.md)
+
+| Sprint | Documents | Résultats |
+| --- | --- | --- |
+| 1 · Infrastructure | [Architecture](L2_Sprint1.pdf) · [UML](sprint1-uml.md) · [Exploitation](notes-infra.md) | [Bilan S1](../reports/sprint1-validation.md) |
+| 2 · Batch et Airflow | [Guide du projet](../README.md) | [Bilan S2](../reports/sprint2-validation.md) |
+| 3 · Streaming et ML | [Rapport Word](Rapport_S3.docx) · [Diaporama](Soutenance_S3.pptx) · [Guide oral](Guide_Soutenance_S3.md) | [Bilan S3](../reports/sprint3-validation.md) |
+| 3 · Expériences | [IBM](L6_Sprint3.pdf) · [Seuils](L6_Seuils.pdf) · [UCI](L6_UCI.pdf) | [Robustesse](../reports/uci-generalization.md) |
+
+## Où ranger les fichiers
+
+Les chemins partent de la racine. Les captures documentaires vont dans `docs/captures/`. Le cahier des charges local est dans `docs/cdc.pdf`. Les images de travail et les copies intermédiaires restent hors du dépôt.
+
+| Chemin | Contenu |
+| --- | --- |
+| `reports/` | Bilans Markdown, mesures JSON et historique de disponibilité dans `monitoring/` |
+| `logs/sprint1/`, `logs/sprint2/`, `logs/sprint3/` | Journaux des validations locales par sprint. Les anciens essais transversaux sont dans `logs/historique/`. Airflow garde son répertoire de service `airflow/logs/`. |
+| `data/uci/` | Source UCI, partitions et observations préparées pour les contrôles |
+| `models/` | `ibm_telco_rf_spark.zip` pour IBM, `uci_iran_rf_spark.zip` et `uci_iran_extra_trees_sklearn.joblib` pour UCI |
+| `scripts/`, `tests/` | Automatisation et vérifications réutilisables |
+
+La forêt Spark UCI est incluse dans Git. Les journaux, données et autres modèles restent locaux. Après clonage, suivre le [guide de déploiement](../reports/sprint3-validation.md) ou [rejouer les expériences UCI](../reports/uci-validation.md). Créer les autres espaces Git à côté du dépôt, par exemple avec `git worktree add ../telecom-bda-experience -b experience`.
+
+## Sprint 1 · Infrastructure
 
 Les contrôles fonctionnels du 22 décembre 2026 ont réussi. La conformité complète reste ouverte. Pour présenter le travail, utiliser les versions ci-dessous.
 
@@ -23,7 +48,7 @@ Les contrôles fonctionnels du 22 décembre 2026 ont réussi. La conformité com
 
 ## Ce qui reste à vérifier
 
-La machine hôte disposait de 18,68 Go libres lors de l’audit, pour 50 Go demandés. Dans les conteneurs Spark, Python 3.7.7 reste sous le minimum 3.9. Le suivi comporte une interruption de collecte et ne démontre pas 99 % de disponibilité sur le projet. Les tests d’ACL HDFS ne prouvent pas l’authentification individuelle dans Hive.
+La machine hôte disposait de 18,68 Go libres lors de l’audit, pour 50 Go demandés. Dans les conteneurs Spark, Python 3.10.22 respecte le minimum 3.9 depuis la migration du 23 décembre. Le suivi comporte une interruption de collecte et ne démontre pas 99 % de disponibilité sur le projet. Les tests d’ACL HDFS ne prouvent pas l’authentification individuelle dans Hive.
 
 ## Versions antérieures à conserver séparément de la remise
 

@@ -1,6 +1,6 @@
 # Conception UML — Sprint 1 (TelecomBDA)
 
-Ce document regroupe les 5 vues UML correspondant à l'implémentation réelle du Sprint 1 (simulation CDR/Billing/Alertes, ingestion Kafka vers HDFS Parquet, contrôle qualité §5.2, ACL HDFS et socle Docker de 14 services parmi les 20 déclarés). Le suivi, Jupyter et les quatre services Airflow complètent ce socle.
+Ce document regroupe les 5 vues UML correspondant à l'implémentation réelle du Sprint 1 (simulation CDR/Billing/Alertes, ingestion Kafka vers HDFS Parquet, contrôle qualité §5.2, ACL HDFS et socle Docker de 14 services parmi les 21 déclarés). Le suivi, Jupyter, les quatre services Airflow et le profil streaming optionnel complètent ce socle.
 
 [PDF avec les cinq vues UML](L2_Sprint1.pdf) · [Diagrammes modifiables](L2_Sprint1.drawio)
 

@@ -17,15 +17,31 @@ data/
 *.csv
 *.json
 *.log
+/logs/
 /reports/*
+!/reports/audit-extra-summary.json
+!/reports/audit-spark-summary.json
+!/reports/uci-generalization.md
 !/reports/sprint1-validation.md
 !/reports/sprint2-validation.md
+!/reports/sprint3-validation.md
+!/reports/s3-metrics.json
+!/reports/uci-blocks.json
+!/reports/uci-results.json
+!/reports/uci-spark.json
+!/reports/uci-validation.md
+!/reports/s3-operating-points.json
+!/reports/s3-frontier.json
+!/reports/s3-seuils.md
+!/reports/s3-catboost.json
+!/reports/s3-benchmark.json
 spark-warehouse/
 metastore_db/
 derby.log
 
 # Modèles ML (trop lourds pour Git)
-models/
+models/*
+!/models/uci_iran_rf_spark.zip
 *.pkl
 *.h5
 *.model
@@ -48,6 +64,12 @@ htmlcov/
 docs/*
 !docs/README.md
 !docs/L2_Sprint1.pdf
+!docs/L6_Sprint3.pdf
+!docs/L6_Seuils.pdf
+!docs/L6_UCI.pdf
+!docs/Rapport_S3.docx
+!docs/Soutenance_S3.pptx
+!docs/Guide_Soutenance_S3.md
 !docs/L2_Sprint1.drawio
 !docs/architecture-telecom-bda.drawio
 !docs/captures/

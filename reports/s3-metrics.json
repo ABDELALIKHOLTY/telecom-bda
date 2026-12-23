@@ -1,0 +1,326 @@
+{
+  "dataset_rows": 7043,
+  "train_rows": 5714,
+  "test_rows": 1329,
+  "num_folds": 5,
+  "best_model": "RandomForest",
+  "threshold": 0.31,
+  "weighted_targets_met": true,
+  "positive_targets_met": false,
+  "best_test_metrics": {
+    "auc_roc": 0.8545,
+    "accuracy": 0.7871,
+    "weighted_precision": 0.8236,
+    "weighted_recall": 0.7871,
+    "f1_score": 0.7974,
+    "churn_precision": 0.5488,
+    "churn_recall": 0.7713,
+    "confusion_matrix": {
+      "tp": 253,
+      "fp": 208,
+      "fn": 75,
+      "tn": 793
+    }
+  },
+  "models_comparison": [
+    {
+      "model_name": "LogisticRegression",
+      "weighted_training": false,
+      "cv_metrics": {
+        "threshold": 0.32,
+        "weighted_precision": 0.7967640625027818,
+        "weighted_recall": 0.7630381519075954,
+        "churn_precision": 0.5445450214387804,
+        "churn_recall": 0.7417261518494485,
+        "churn_f1": 0.628021978021978,
+        "cv_auc_roc": 0.8382751874963414,
+        "fold_auc": [
+          0.8347053465883759,
+          0.8329613500272178,
+          0.8368827280503924,
+          0.8348418667663274,
+          0.8519846460493937
+        ]
+      }
+    },
+    {
+      "model_name": "RandomForest",
+      "weighted_training": false,
+      "cv_metrics": {
+        "threshold": 0.31,
+        "weighted_precision": 0.8001858318882108,
+        "weighted_recall": 0.7717885894294715,
+        "churn_precision": 0.5583456425406204,
+        "churn_recall": 0.735885788449059,
+        "churn_f1": 0.6349384098544233,
+        "cv_auc_roc": 0.8398740898694783,
+        "fold_auc": [
+          0.8385791523748612,
+          0.829724317598569,
+          0.8336456956217432,
+          0.8374715811766167,
+          0.8599497025756015
+        ]
+      },
+      "test_metrics": {
+        "auc_roc": 0.8545,
+        "accuracy": 0.7871,
+        "weighted_precision": 0.8236,
+        "weighted_recall": 0.7871,
+        "f1_score": 0.7974,
+        "churn_precision": 0.5488,
+        "churn_recall": 0.7713,
+        "confusion_matrix": {
+          "tp": 253,
+          "fp": 208,
+          "fn": 75,
+          "tn": 793
+        }
+      }
+    },
+    {
+      "model_name": "GBTClassifier",
+      "weighted_training": false,
+      "cv_metrics": {
+        "threshold": 0.29,
+        "weighted_precision": 0.797925106029279,
+        "weighted_recall": 0.7604130206510326,
+        "churn_precision": 0.5400372439478585,
+        "churn_recall": 0.7527579493835171,
+        "churn_f1": 0.6288967199783139,
+        "cv_auc_roc": 0.8385496647254506,
+        "fold_auc": [
+          0.8383950545510919,
+          0.8309841356248542,
+          0.8331946496617151,
+          0.8289459341617612,
+          0.8612285496278301
+        ]
+      }
+    },
+    {
+      "model_name": "DecisionTree",
+      "weighted_training": false,
+      "cv_metrics": {
+        "threshold": 0.27,
+        "weighted_precision": 0.7863999630821661,
+        "weighted_recall": 0.740462023101155,
+        "churn_precision": 0.5129348795718108,
+        "churn_recall": 0.746268656716418,
+        "churn_f1": 0.6079830822098863,
+        "cv_auc_roc": 0.817150465109427,
+        "fold_auc": [
+          0.8173342635118113,
+          0.8123901547554243,
+          0.8025954584337819,
+          0.8120270017752033,
+          0.8414054470709147
+        ]
+      }
+    },
+    {
+      "model_name": "LogisticRegression_Weighted",
+      "weighted_training": true,
+      "cv_metrics": {
+        "threshold": 0.56,
+        "weighted_precision": 0.7962739109815848,
+        "weighted_recall": 0.7632131606580329,
+        "churn_precision": 0.5449760765550239,
+        "churn_recall": 0.7391304347826086,
+        "churn_f1": 0.6273753786835582,
+        "cv_auc_roc": 0.8385711859572265,
+        "fold_auc": [
+          0.8353719744976064,
+          0.8330624465355002,
+          0.8370071545221245,
+          0.8343163131832202,
+          0.8530980410476809
+        ]
+      }
+    }
+  ],
+  "roc_curves": {
+    "RandomForest": [
+      {
+        "threshold": 0.0,
+        "fpr": 1.0,
+        "tpr": 1.0
+      },
+      {
+        "threshold": 0.04,
+        "fpr": 0.965,
+        "tpr": 1.0
+      },
+      {
+        "threshold": 0.08,
+        "fpr": 0.7473,
+        "tpr": 0.9848
+      },
+      {
+        "threshold": 0.12,
+        "fpr": 0.6014,
+        "tpr": 0.9482
+      },
+      {
+        "threshold": 0.16,
+        "fpr": 0.4685,
+        "tpr": 0.9299
+      },
+      {
+        "threshold": 0.2,
+        "fpr": 0.4046,
+        "tpr": 0.9085
+      },
+      {
+        "threshold": 0.24,
+        "fpr": 0.3097,
+        "tpr": 0.875
+      },
+      {
+        "threshold": 0.28,
+        "fpr": 0.2527,
+        "tpr": 0.8079
+      },
+      {
+        "threshold": 0.32,
+        "fpr": 0.1938,
+        "tpr": 0.7683
+      },
+      {
+        "threshold": 0.36,
+        "fpr": 0.1678,
+        "tpr": 0.7165
+      },
+      {
+        "threshold": 0.4,
+        "fpr": 0.1449,
+        "tpr": 0.6494
+      },
+      {
+        "threshold": 0.44,
+        "fpr": 0.1159,
+        "tpr": 0.5823
+      },
+      {
+        "threshold": 0.48,
+        "fpr": 0.0929,
+        "tpr": 0.5091
+      },
+      {
+        "threshold": 0.52,
+        "fpr": 0.0679,
+        "tpr": 0.4543
+      },
+      {
+        "threshold": 0.56,
+        "fpr": 0.045,
+        "tpr": 0.3841
+      },
+      {
+        "threshold": 0.6,
+        "fpr": 0.03,
+        "tpr": 0.3232
+      },
+      {
+        "threshold": 0.64,
+        "fpr": 0.016,
+        "tpr": 0.2439
+      },
+      {
+        "threshold": 0.68,
+        "fpr": 0.006,
+        "tpr": 0.1402
+      },
+      {
+        "threshold": 0.72,
+        "fpr": 0.0,
+        "tpr": 0.0366
+      },
+      {
+        "threshold": 0.76,
+        "fpr": 0.0,
+        "tpr": 0.0
+      },
+      {
+        "threshold": 0.8,
+        "fpr": 0.0,
+        "tpr": 0.0
+      },
+      {
+        "threshold": 0.84,
+        "fpr": 0.0,
+        "tpr": 0.0
+      },
+      {
+        "threshold": 0.88,
+        "fpr": 0.0,
+        "tpr": 0.0
+      },
+      {
+        "threshold": 0.92,
+        "fpr": 0.0,
+        "tpr": 0.0
+      },
+      {
+        "threshold": 0.96,
+        "fpr": 0.0,
+        "tpr": 0.0
+      },
+      {
+        "threshold": 1.0,
+        "fpr": 0.0,
+        "tpr": 0.0
+      }
+    ]
+  },
+  "top_features": [
+    {
+      "feature": "Contract_ohe_Month-to-month",
+      "importance": 0.15955
+    },
+    {
+      "feature": "tenure_imp",
+      "importance": 0.14281
+    },
+    {
+      "feature": "TotalCharges_imp",
+      "importance": 0.08999
+    },
+    {
+      "feature": "has_fiber_no_support",
+      "importance": 0.08086
+    },
+    {
+      "feature": "InternetService_ohe_Fiber optic",
+      "importance": 0.06341
+    },
+    {
+      "feature": "OnlineSecurity_ohe_No",
+      "importance": 0.05194
+    },
+    {
+      "feature": "Contract_ohe_Two year",
+      "importance": 0.0485
+    },
+    {
+      "feature": "PaymentMethod_ohe_Electronic check",
+      "importance": 0.03611
+    },
+    {
+      "feature": "TechSupport_ohe_No",
+      "importance": 0.03518
+    },
+    {
+      "feature": "avg_monthly_spend",
+      "importance": 0.02449
+    },
+    {
+      "feature": "MonthlyCharges_imp",
+      "importance": 0.02211
+    },
+    {
+      "feature": "Contract_ohe_One year",
+      "importance": 0.02128
+    }
+  ]
+}

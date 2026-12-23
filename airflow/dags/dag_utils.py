@@ -2,7 +2,8 @@
 
 from datetime import datetime, timedelta
 
-KAFKA_SPARK_PACKAGE = "org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0"
+# The Spark image already includes the matching Kafka connector.
+KAFKA_SPARK_PACKAGE = None
 SPARK_MASTER_URL = "spark://spark-master:7077"
 HIVE_JDBC_URL = "jdbc:hive2://localhost:10000"
 

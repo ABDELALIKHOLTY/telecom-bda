@@ -3,7 +3,7 @@ from __future__ import division, print_function
 
 """Utilitaires partages pour les jobs Batch PySpark TelecomBDA (CDC BF3, 4.3).
 
-Compatible Python 3.5+ et PySpark 3.0.0 dans les conteneurs Docker.
+Python 3.10 et PySpark 3.5.5 dans les conteneurs Docker.
 """
 
 RAW_CDR_PATH = "hdfs://namenode:9000/data/raw/cdr"
@@ -88,13 +88,37 @@ def classify_congestion(error_rate_pct, total_calls):
     return "NORMAL"
 
 
-def classify_churn_risk(churn_probability):
+def classify_churn_risk(churn_probability, threshold=0.31):
     """Classe un client selon sa probabilite de churn."""
+    if churn_probability <= threshold:
+        return "LOW"
     if churn_probability >= 0.70:
         return "HIGH"
-    if churn_probability >= 0.40:
-        return "MEDIUM"
-    return "LOW"
+    return "MEDIUM"
+
+
+def score_and_risk(scored_df):
+    """Apply the loaded classifier decision before splitting priorities."""
+    from pyspark.sql import functions as F
+
+    # Keep the raw probability. Rounding belongs in the dashboard only.
+    # Spark 3.5 exposes the VectorUDT as a struct without pandas or a UDF.
+    vector = F.unwrap_udt(F.col("probability"))
+    values = vector.getField("values")
+    indices = vector.getField("indices")
+    sparse = F.map_from_arrays(indices, values)
+    score = F.when(indices.isNull(), values[1]).otherwise(
+        F.coalesce(sparse[1], F.lit(0.0))
+    )
+    with_prob = scored_df.withColumn("churn_probability", score)
+    # The saved classifier owns the decision threshold, including ties.
+    risk_expr = (
+        F.when(F.col("prediction") == 0, F.lit("LOW"))
+        .when(F.col("churn_probability") >= 0.70, F.lit("HIGH"))
+        .otherwise(F.lit("MEDIUM"))
+    )
+
+    return with_prob, risk_expr
 
 
 def save_processed_and_hive(

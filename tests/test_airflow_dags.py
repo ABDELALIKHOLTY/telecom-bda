@@ -85,7 +85,7 @@ def test_dag_utils_command_builders():
         max_cores=4,
     )
     assert "--total-executor-cores 4" in cmd_kafka
-    assert "--packages " + dag_utils.KAFKA_SPARK_PACKAGE in cmd_kafka
+    assert "--packages" not in cmd_kafka
     assert cmd_kafka.endswith("job_cdr_ingestion.py --once")
 
     beeline = dag_utils.build_beeline_cmd("SHOW TABLES;")
@@ -187,6 +187,14 @@ def test_weekly_client_ml_dag_structure():
         in mod.run_job_churn_scoring.downstream_task_ids
     )
     assert "job_top_clients.py" in mod.run_job_top_clients.bash_command
-    assert "job_churn_scoring.py" in mod.run_job_churn_scoring.bash_command
+    assert "job_uci_scoring.py" in mod.run_job_churn_scoring.bash_command
+    command = mod.run_job_churn_scoring.bash_command
+    assert "--model-path hdfs://namenode:9000/data/models/" in command
+    assert command.endswith("uci_iran_rf_s3_v1")
+    verify = mod.verify_weekly_hive_tables.bash_command
+    assert "model_version = 'uci_iran_rf_s3_v1'" in verify
+    assert "risk_segment" in verify
+    assert "uci_iran_holdout_v1.csv" in command
+    assert "telecom_bda.uci_churn_predictions" in verify
     assert "--master local[2]" in mod.run_job_churn_scoring.bash_command
     assert "--master spark://" in mod.run_job_top_clients.bash_command
