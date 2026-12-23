@@ -2,6 +2,30 @@
 
 [Chapitre Word sur la prédiction](../docs/Rapport_S3.docx) · [Diaporama commenté](../docs/Soutenance_S3.pptx) · [Guide oral et questions du jury](../docs/Guide_Soutenance_S3.md)
 
+## Recette du 23 d?cembre 2026 ? version 19c7fb5
+
+**Passage au Sprint 4 recommand? avec r?serves.** La d?monstration L5 et le calcul batch L6 fonctionnent sur les espaces isol?s. La conformit? compl?te et la livraison GitHub restent ? ?tablir. Cette recette compl?te le [rapport de migration](streaming-v3.md) et actualise le bilan historique ci-dessous.
+
+| Exigence | Preuve | Conclusion |
+| --- | --- | --- |
+| ?7.2 et BF4 ? d?tection | Kafka ? Spark ? Kafka, trois rafales de 648 CDR, quatre types d?tect?s. ? cheval sur deux heures, aucune alerte avant le second lot puis 510 appels, 40 % d??checs et 1 092 500 Mo | Fonctionnel sur topics isol?s |
+| ?7.2 ? moins de cinq secondes | Derni?res alertes ? 4,188 s, 2,434 s, 2,537 s et 2,158 s apr?s pr?chauffage. D?marrage complet ? 31,811 s | Les quatre essais ? chaud passent. Le CDC ne distingue pas explicitement le d?marrage. La charge continue reste ? tester |
+| Reprise | 510 + 1 = 511 apr?s red?marrage. Traitement interne du lot en 7,950 s | ?tat restaur?. Ce temps interne ne mesure pas le trajet Kafka complet |
+| ?4.5 ? apprentissage | Les rapports enregistrent cinq plis par configuration et les quatre familles MLlib. IBM atteint une AUC de 0,8545, un rappel de 77,13 % et une pr?cision des d?parts de 54,88 % | Objectif AUC du ?7.2 atteint. Pr?cision sous les 75 % sur la classe positive. UCI reste une exp?rience distincte. Aucun r?entra?nement durant cette recette |
+| BF5 ? mod?le et batch | Mod?le HDFS s3_cv_2212 charg? explicitement par le job avec --no-hive. Relecture Parquet sur 5 174 clients actifs distincts, identifiants conformes au CSV et scores entre 0 et 1 | Fonctionne en isolation. Le DAG hebdomadaire appelle encore v1 par d?faut |
+| L5 et L6 ? remise | Code, notebook et PDF suivis dans Git. Mod?les dans HDFS et archives locales hors Git | Pr?parer la remise des mod?les et v?rifier la publication de la branche |
+| Qualit? | 96 tests r?ussis, couverture de lignes de 89 % au total, 97 % pour le job streaming et 95 % pour l?entra?nement | Suite rejou?e avec succ?s |
+
+### Avant la d?monstration int?gr?e
+
+1. Choisir explicitement la version servie par Airflow puis v?rifier la colonne model_version en sortie Hive avant de pr?senter les r?sultats du mod?le S3.
+2. Afficher s?par?ment pr?diction et segment de risque. Sur les 1 068 pr?dictions positives du batch S3, 360 sont LOW, 692 MEDIUM et 16 HIGH. Le seuil du mod?le est de 0,31 et la classe MEDIUM commence ? 0,40. Utiliser predicted_churn pour compter les pr?dictions positives. Quatre scores arrondis ? quatre d?cimales valent 0,31. Ils ne permettent pas de reconstituer seuls la d?cision. Ce lot sans observation future ne mesure pas la pr?cision.
+3. V?rifier les offsets puis d?marrer le profil streaming avant les producteurs. Il ?tait inactif lors de la revue. Le test utilise des topics isol?s, sans consommer les messages m?tier. Mesurer ensuite en charge continue et relier les alertes au tableau de bord du Sprint 4. Le job lit cdr-events et publie dans network-alerts selon BF4. Le v?rificateur consomme network-alerts. Documenter ce choix au regard du ?4.4.
+
+Preuves locales dans logs/sprint3/recette-l5.log, recette-reprise.log, recette-l6.log, recette-id.log et recette-suite.log. Identifiants s3auditd56301aeed et recette-s3-f93427b6a7. Sortie isol?e dans /tmp/recette-s3-f93427b6a7/scores sur HDFS.
+
+---
+
 **Bilan du 22 décembre 2026** · Branche locale `feature/sprint3-validation`, issue de `develop` au commit `0e3802b`. Le flux détecte les quatre anomalies à chaud et conserve son état après redémarrage. Le modèle dépasse les seuils pondérés. La précision sur les résiliations et la latence à froid restent à améliorer.
 
 ## L5 · Détection réseau
