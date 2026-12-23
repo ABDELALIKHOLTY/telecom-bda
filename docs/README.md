@@ -1,5 +1,7 @@
 # TelecomBDA · Documentation et livrables
 
+[Bilan des tests S1 à S3 avant le Sprint 4](../reports/validation-s1-s3.md)
+
 | Sprint | Documents | Résultats |
 | --- | --- | --- |
 | 1 · Infrastructure | [Architecture](L2_Sprint1.pdf) · [UML](sprint1-uml.md) · [Exploitation](notes-infra.md) | [Bilan S1](../reports/sprint1-validation.md) |
