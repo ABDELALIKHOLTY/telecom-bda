@@ -33,7 +33,12 @@ telecom-bda/
 ├── hadoop.env                       # Configuration Hadoop (dfs.replication=2, ACL activées)
 ├── requirements.txt                 # Dépendances Python du projet
 ├── pytest.ini / .flake8             # Configuration des tests et du linting PEP8
+├── data/uci/                        # Données locales et partitions UCI
+├── models/                          # Modèles entraînés locaux
+├── logs/                            # Journaux locaux par sprint
+├── reports/                         # Bilans, mesures et suivi de disponibilité
 ├── docs/
+│   ├── README.md                    # Index des livrables S1 à S3
 │   ├── captures/architecture-lambda.png
 │   ├── notes-infra.md
 │   └── sprint1-uml.md               # Cas d'utilisation, Séquence, Activité, Classes, Déploiement

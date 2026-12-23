@@ -21,7 +21,7 @@ Les jobs réutilisent les résultats agrégés en cache pour Parquet, Hive et le
 
 La relecture confirme les 12 succès, le million d’appels et zéro anomalie sur les taux contrôlés. La comparaison multiensemble avec la référence retrouve les 4 320 KPI, 15 000 lignes cellule-jour, 500 entrées du classement et 5 174 prédictions. Huit revenus estimés ont changé après correction des arrondis. Le script `scripts/compare_sprint2.py` recalcule indépendamment les 500 montants à partir des CDR avec des fractions exactes. Tous concordent. Les autres colonnes restent identiques.
 
-Les preuves locales sont `reports/perf-3.log`, `reports/compare-3.log` et `reports/s2-20261222170921.log`. Flake8 et les 73 tests passent avec 86 % de couverture globale et au moins 74 % sur chacun des 16 modules.
+Les preuves locales sont `logs/sprint2/perf-3.log`, `logs/sprint2/compare-3.log` et `logs/sprint2/s2-20261222170921.log`. Flake8 et les 73 tests passent avec 86 % de couverture globale et au moins 74 % sur chacun des 16 modules.
 
 ## Flux testé
 
@@ -77,7 +77,7 @@ L'essai `s2_e1b67e81b4da` a utilisé le générateur Spark sur 30 jours et 500 c
 
 Les horodatages UTC du journal Airflow vont de 16 h 35 min 55,796 s pour la première commande à 16 h 40 min 46,554 s pour la fin du dernier DAG. Cela donne **290,758 s**, soit 9,242 s de marge sur cinq minutes sur cet essai. Cette durée inclut les cinq jobs et les vérifications intégrées aux DAGs. Elle exclut le chargement initial de Kafka, l'initialisation de l'environnement de test et la relecture indépendante des résultats Hive. Elle ne garantit pas le même délai sous une autre charge.
 
-Les journaux locaux sont `reports/benchmark-s2.log`, `reports/million.log`, `reports/controle-1500.log`, `reports/controle-1m.log` et `reports/s2-20261222163951.log`. Les étapes ont été exécutées séparément. Le lanceur PowerShell consolidé a été vérifié en mode `-UnitOnly`.
+Les journaux locaux sont `logs/sprint2/benchmark-s2.log`, `logs/sprint2/million.log`, `logs/sprint2/controle-1500.log`, `logs/sprint2/controle-1m.log` et `logs/sprint2/s2-20261222163951.log`. Les étapes ont été exécutées séparément. Le lanceur PowerShell consolidé a été vérifié en mode `-UnitOnly`.
 
 ## Reproduction
 
@@ -88,6 +88,6 @@ Depuis la racine de la branche, avec Docker actif, le jeu Telco et le modèle v1
 .\scripts\audit_sprint2.ps1
 ```
 
-La deuxième commande enchaîne les contrôles de style, les tests avec seuil par module, le benchmark Spark, le petit lot et le million via Kafka. Elle écrit dans `reports/s2-*.log`. Pour reprendre uniquement les vérifications après les trois DAGs, utiliser `python scripts/audit_sprint2.py --million --resume ID 4` en remplaçant ID par l'identifiant de l'essai. La rétention des messages de test est de 24 h. Les tables et fichiers de test restent disponibles pour inspection et consomment de l'espace disque.
+La deuxième commande enchaîne les contrôles de style, les tests avec seuil par module, le benchmark Spark, le petit lot et le million via Kafka. Elle écrit dans `logs/sprint2/s2-*.log`. Pour reprendre uniquement les vérifications après les trois DAGs, utiliser `python scripts/audit_sprint2.py --million --resume ID 4` en remplaçant ID par l'identifiant de l'essai. La rétention des messages de test est de 24 h. Les tables et fichiers de test restent disponibles pour inspection et consomment de l'espace disque.
 
 Le dépôt reste public selon le choix du propriétaire, en écart avec le §6.2. Les modifications S2 restent locales. La disponibilité historique, l'espace disque et la version Python des conteneurs restent des points de conformité transversaux du Sprint 1.

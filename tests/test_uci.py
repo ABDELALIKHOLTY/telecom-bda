@@ -49,7 +49,8 @@ def test_full_local_comparison(tmp_path):
                           blocks, "candidates",
                           return_value={"ExtraTrees": m}):
         report = u.benchmark(frame, y, frame.index.to_series(), tmp_path)
-        tagged = pd.read_csv(tmp_path / "uci-folds.csv")
+        assert (tmp_path / "models/uci-model.joblib").is_file()
+        tagged = pd.read_csv(tmp_path / "data/uci/uci-folds.csv")
         assert report["test"]["n"] == sum(tagged.fold == -1)
         assert len(blocks.ablate(tagged)) == 4
 

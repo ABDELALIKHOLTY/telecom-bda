@@ -78,7 +78,7 @@ python scripts/kafka_failure.py --stop-kafka3
 
 Le test interrompt réellement kafka3, puis le redémarre dans un bloc finally. Il faut le lancer en dehors des autres traitements. Il écrit 100 messages avant l’arrêt, 100 pendant et 100 après. Il vérifie la lecture ordonnée, les offsets et la resynchronisation des trois répliques. Si le processus de test est interrompu brutalement, exécuter `docker compose start kafka3`.
 
-Le journal local de panne `reports/kafka-failure.log` confirme les 300 messages en ordre sans perte, dont 100 écrits pendant la panne. L’audit de charge s1-20261222141014 a confirmé 51 000 CDR en 300,015 s et 51 000 identifiants distincts à la relecture.
+Le journal local de panne `logs/sprint1/kafka-failure.log` confirme les 300 messages en ordre sans perte, dont 100 écrits pendant la panne. L’audit de charge s1-20261222141014 a confirmé 51 000 CDR en 300,015 s et 51 000 identifiants distincts à la relecture.
 
 ### Disponibilité
 
@@ -106,8 +106,8 @@ docker compose exec -T hive-metastore bash /start.sh schema -validate
 docker exec hive-server beeline -u jdbc:hive2://localhost:10000 -n root -e 'set fs.defaultFS; show databases;'
 ```
 
-Le volume historique telecom-bda_hive_pg_data, l’archive reports/s1-hive-backup.dump et la configuration reports/pre-hive3.yml sont conservés localement. En cas de retour arrière, suspendre les écritures, sauvegarder le catalogue récent et comparer les changements depuis la migration avant de réactiver les trois anciens services avec leur ancien volume. Les deux générations utilisent les mêmes données HDFS. Ne pas activer deux catalogues en écriture simultanément.
+Le volume historique telecom-bda_hive_pg_data, l’archive ../telecom-bda-local/sauvegardes/s1-hive-backup.dump et la configuration ../telecom-bda-local/sauvegardes/pre-hive3.yml sont conservés localement. En cas de retour arrière, suspendre les écritures, sauvegarder le catalogue récent et comparer les changements depuis la migration avant de réactiver les trois anciens services avec leur ancien volume. Les deux générations utilisent les mêmes données HDFS. Ne pas activer deux catalogues en écriture simultanément.
 
 ### Preuves complémentaires du Sprint 1
 
-Le test isolé scripts/sprint1-failure.ps1 a vérifié la lecture pendant la panne, le retour à deux copies puis l’ajout à chaud d’un troisième DataNode avec trois répliques. Le cluster principal conserve deux DataNodes. Les résultats figurent dans reports/sprint1-scale.log. La mesure de disponibilité commence le 22 décembre. Les interruptions de collecte interdisent de certifier un taux supérieur à 99 % sur toute la période.
+Le test isolé scripts/sprint1-failure.ps1 a vérifié la lecture pendant la panne, le retour à deux copies puis l’ajout à chaud d’un troisième DataNode avec trois répliques. Le cluster principal conserve deux DataNodes. Les résultats figurent dans logs/sprint1/sprint1-scale.log. La mesure de disponibilité commence le 22 décembre. Les interruptions de collecte interdisent de certifier un taux supérieur à 99 % sur toute la période.

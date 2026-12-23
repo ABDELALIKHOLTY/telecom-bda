@@ -41,6 +41,6 @@ def prepare(frame):
 
 
 if __name__ == "__main__":
-    path = Path("reports")
+    path = Path("data/uci")
     prepare(pd.read_csv(path / "uci-folds.csv")).to_csv(
         path / "audit-input.csv", index=False)

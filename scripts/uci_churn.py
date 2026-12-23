@@ -24,6 +24,7 @@ URL = "https://archive.ics.uci.edu/static/public/563/iranian+churn+dataset.zip"
 
 
 def read(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
         with urllib.request.urlopen(URL, timeout=45) as response:
             archive = zipfile.ZipFile(io.BytesIO(response.read()))
@@ -93,7 +94,11 @@ def candidates():
     }
 
 
-def benchmark(x, y, groups, folder):
+def benchmark(x, y, groups, root):
+    folder = root / "data/uci"
+    folder.mkdir(parents=True, exist_ok=True)
+    models_dir = root / "models"
+    models_dir.mkdir(exist_ok=True)
     tr, te = next(splits(x, y, groups, 42))
     X, Y, G = x.iloc[tr], y.iloc[tr], groups.iloc[tr]
     inner = list(splits(X, Y, G, 43))
@@ -122,7 +127,7 @@ def benchmark(x, y, groups, folder):
     names = blend if best == "Blend" else [best]
     trained = [models[k].fit(X, Y) for k in names]
     t = validation[best]["threshold"]
-    path = folder / "uci-model.joblib"
+    path = models_dir / "uci-model.joblib"
     joblib.dump(dict(models=trained, columns=features, threshold=t), path)
     saved = joblib.load(path)
     raw = [m.predict_proba(x.iloc[te])[:, 1] for m in saved["models"]]
@@ -139,9 +144,10 @@ def benchmark(x, y, groups, folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--csv", type=Path, default=Path("reports/uci563.csv"))
+    parser.add_argument(
+        "--csv", type=Path, default=Path("data/uci/uci563.csv"))
     args = parser.parse_args()
-    result = benchmark(*read(args.csv), Path("reports"))
+    result = benchmark(*read(args.csv), Path("."))
     result["sha256"] = hashlib.sha256(args.csv.read_bytes()).hexdigest()
     Path("reports/uci-results.json").write_text(
         json.dumps(result, indent=2), encoding="utf8")

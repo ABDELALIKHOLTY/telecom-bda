@@ -77,7 +77,7 @@ docker exec -e "CHURN_MODEL_PATH=$model" spark-master /spark/bin/spark-submit --
 
 Pour la comparaison facultative, installer CatBoost 1.2.10, pandas et scikit-learn puis exécuter `python scripts/compare_catboost.py CHEMIN_CSV CHEMIN_FOLDS_JSON`. Les identifiants de plis restent locaux. Le notebook lit les rapports versionnés et accepte TELCO_CSV pour l’analyse brute facultative.
 
-**Preuves** · [Mesures et couverture](s3-benchmark.json). 80 tests réussis, 89 % sur 18 modules, 95 à 100 % sur les trois modules ML et streaming. Le modèle HDFS churn_model_s3_cv_2212 a passé les six profils de contrôle et produit 5 174 scores Parquet isolés. L’archive locale reports/L6-modele.zip reste hors Git. Le DAG S2 continue d’utiliser v1 par défaut.
+**Preuves** · [Mesures et couverture](s3-benchmark.json). 80 tests réussis, 89 % sur 18 modules, 95 à 100 % sur les trois modules ML et streaming. Le modèle HDFS churn_model_s3_cv_2212 a passé les six profils de contrôle et produit 5 174 scores Parquet isolés. L’archive locale models/L6-modele.zip reste hors Git. Le DAG S2 continue d’utiliser v1 par défaut.
 
 **Références** · [État et watermark Spark](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html), [choix du seuil en validation](https://scikit-learn.org/stable/modules/classification_threshold.html), [variables catégorielles CatBoost](https://catboost.ai/docs/en/features/categorical-features).
 

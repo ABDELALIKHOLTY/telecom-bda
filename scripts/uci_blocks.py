@@ -38,6 +38,6 @@ def ablate(data):
 
 
 if __name__ == "__main__":
-    frame = pd.read_csv("reports/uci-folds.csv")
+    frame = pd.read_csv("data/uci/uci-folds.csv")
     Path("reports/uci-blocks.json").write_text(
         json.dumps(ablate(frame), indent=2), encoding="utf8")

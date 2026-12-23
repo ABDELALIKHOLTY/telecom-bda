@@ -33,7 +33,7 @@ Installer les dépendances facultatives de requirements-uci.txt dans un environn
 python scripts/uci_churn.py
 python scripts/uci_blocks.py
 $dir = '/tmp/uci-' + [guid]::NewGuid().ToString('N')
-docker cp reports/uci-folds.csv "namenode:$dir.csv"
+docker cp data/uci/uci-folds.csv "namenode:$dir.csv"
 docker exec namenode hdfs dfs -mkdir -p $dir
 docker exec namenode hdfs dfs -put "$dir.csv" "$dir/folds.csv"
 docker cp scripts/uci_spark.py "spark-master:$dir.py"
@@ -42,4 +42,4 @@ docker cp "spark-master:$dir.json" reports/uci-spark.json
 python -m pytest tests -q --cov=producers --cov=airflow/dags --cov=spark-jobs/batch --cov=spark-jobs/ml --cov=spark-jobs/streaming --cov=scripts.churn_thresholds --cov=scripts.uci_churn --cov=scripts.uci_blocks --cov=scripts.uci_spark
 ```
 
-Les données et modèles restent locaux. ExtraTrees est sauvegardé dans reports/uci-model.joblib. La forêt Spark de cet essai est sous hdfs://namenode:9000/tmp/uci-c20f8f3099/model. Les scripts UCI atteignent respectivement 90 %, 89 % et 98 % de couverture des lignes. Les 90 tests ont réussi avec les dépendances UCI installées.
+Les données et modèles restent locaux. ExtraTrees est sauvegardé dans `models/uci-model.joblib`. La copie locale de la forêt Spark se trouve dans `models/uci-spark-model.zip`. La forêt Spark de cet essai est sous hdfs://namenode:9000/tmp/uci-c20f8f3099/model. Les scripts UCI atteignent respectivement 90 %, 89 % et 98 % de couverture des lignes. Les 90 tests ont réussi avec les dépendances UCI installées.

@@ -17,7 +17,11 @@ data/
 *.csv
 *.json
 *.log
+/logs/
 /reports/*
+!/reports/audit-extra-summary.json
+!/reports/audit-spark-summary.json
+!/reports/uci-generalization.md
 !/reports/sprint1-validation.md
 !/reports/sprint2-validation.md
 !/reports/sprint3-validation.md
@@ -73,6 +77,3 @@ docs/captures/*
 
 # Airflow runtime logs
 airflow/logs/
-!/reports/audit-extra-summary.json
-!/reports/audit-spark-summary.json
-!/reports/uci-generalization.md

@@ -1,5 +1,7 @@
 # Sprint 1 — Validation du 22 décembre 2026
 
+Les journaux de cette section se trouvent dans `logs/sprint1/`.
+
 Journal consolidé (local : `s1-20261222150803.log`)
 
 L’audit fonctionnel a réussi après la migration vers Hive 3.1.3. La conformité complète au CDC reste ouverte. Les scénarios de panne décrits ci-dessous ont été exécutés séparément lors des essais précédents.

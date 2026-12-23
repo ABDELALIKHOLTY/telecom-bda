@@ -2,8 +2,8 @@
 param([switch]$UnitOnly, [switch]$Serial)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
-New-Item -ItemType Directory -Force -Path reports | Out-Null
-$log = "reports/s2-$(Get-Date -Format yyyyMMddHHmmss).log"
+New-Item -ItemType Directory -Force -Path reports, logs/sprint2 | Out-Null
+$log = "logs/sprint2/s2-$(Get-Date -Format yyyyMMddHHmmss).log"
 
 function Invoke-SprintCheck {
     param([string[]]$Command)

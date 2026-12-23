@@ -41,7 +41,7 @@ Après le protocole initial, reprendre le chemin HDFS du modèle dans $dir. Les 
 ```powershell
 python scripts/prepare_generalization.py
 $id = '/tmp/audit-' + [guid]::NewGuid().ToString('N')
-docker cp reports/audit-input.csv "namenode:$id.csv"
+docker cp data/uci/audit-input.csv "namenode:$id.csv"
 docker exec namenode hdfs dfs -put "$id.csv" "$id.csv"
 docker cp scripts/spark_generalization.py "spark-master:$id.py"
 docker exec spark-master /spark/bin/spark-submit --master spark://spark-master:7077 --total-executor-cores 2 --executor-memory 1g "$id.py" "hdfs://namenode:9000$id.csv" "hdfs://namenode:9000$dir/model" "$id.json"

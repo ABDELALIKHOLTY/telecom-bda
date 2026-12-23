@@ -1,4 +1,27 @@
-# TelecomBDA · Dossier du Sprint 1
+# TelecomBDA · Documentation et livrables
+
+| Sprint | Documents | Résultats |
+| --- | --- | --- |
+| 1 · Infrastructure | [Architecture](L2_Sprint1.pdf) · [UML](sprint1-uml.md) · [Exploitation](notes-infra.md) | [Bilan S1](../reports/sprint1-validation.md) |
+| 2 · Batch et Airflow | [Guide du projet](../README.md) | [Bilan S2](../reports/sprint2-validation.md) |
+| 3 · Streaming et ML | [Rapport Word](Rapport_S3.docx) · [Diaporama](Soutenance_S3.pptx) · [Guide oral](Guide_Soutenance_S3.md) | [Bilan S3](../reports/sprint3-validation.md) |
+| 3 · Expériences | [IBM](L6_Sprint3.pdf) · [Seuils](L6_Seuils.pdf) · [UCI](L6_UCI.pdf) | [Robustesse](../reports/uci-generalization.md) |
+
+## Où ranger les fichiers
+
+Les chemins partent de la racine. Les captures documentaires vont dans `docs/captures/`. Le cahier des charges local est dans `docs/cdc.pdf`. Les images de travail et les copies intermédiaires restent hors du dépôt.
+
+| Chemin | Contenu |
+| --- | --- |
+| `reports/` | Bilans Markdown, mesures JSON et historique de disponibilité dans `monitoring/` |
+| `logs/sprint1/`, `logs/sprint2/`, `logs/sprint3/` | Journaux des validations locales par sprint. Les anciens essais transversaux sont dans `logs/historique/`. Airflow garde son répertoire de service `airflow/logs/`. |
+| `data/uci/` | Source UCI, partitions et observations préparées pour les contrôles |
+| `models/` | `L6-modele.zip` pour IBM, `uci-spark-model.zip` et `uci-model.joblib` pour UCI |
+| `scripts/`, `tests/` | Automatisation et vérifications réutilisables |
+
+Les journaux, données et modèles sont locaux. Après un clonage, suivre les [étapes UCI](../reports/uci-validation.md) pour recréer les partitions et le modèle local. Créer les autres espaces Git à côté du dépôt, par exemple avec `git worktree add ../telecom-bda-experience -b experience`.
+
+## Sprint 1 · Infrastructure
 
 Les contrôles fonctionnels du 22 décembre 2026 ont réussi. La conformité complète reste ouverte. Pour présenter le travail, utiliser les versions ci-dessous.
 

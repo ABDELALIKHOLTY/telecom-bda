@@ -43,7 +43,7 @@ def audit(df, original, oof, cutoff, inclusive):
 
 
 def extra(df):
-    saved = joblib.load(ROOT / "uci-model.joblib")
+    saved = joblib.load(Path("models/uci-model.joblib"))
     x = df[saved["columns"]]
     model = saved["models"][0]
     original = model.predict_proba(x)[:, 1]
@@ -65,7 +65,7 @@ def spark(df):
 
 
 if __name__ == "__main__":
-    data = pd.read_csv(ROOT / "audit-input.csv")
+    data = pd.read_csv(Path("data/uci/audit-input.csv"))
     for name, run, reference in [
         ("extra", extra, "uci-results"), ("spark", spark, "uci-spark")
     ]:
