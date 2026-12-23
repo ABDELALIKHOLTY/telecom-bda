@@ -43,7 +43,7 @@ def audit(df, original, oof, cutoff, inclusive):
 
 
 def extra(df):
-    saved = joblib.load(Path("models/uci-model.joblib"))
+    saved = joblib.load(Path("models/uci_iran_extra_trees_sklearn.joblib"))
     x = df[saved["columns"]]
     model = saved["models"][0]
     original = model.predict_proba(x)[:, 1]

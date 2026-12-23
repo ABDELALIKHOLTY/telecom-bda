@@ -127,7 +127,7 @@ def benchmark(x, y, groups, root):
     names = blend if best == "Blend" else [best]
     trained = [models[k].fit(X, Y) for k in names]
     t = validation[best]["threshold"]
-    path = models_dir / "uci-model.joblib"
+    path = models_dir / "uci_iran_extra_trees_sklearn.joblib"
     joblib.dump(dict(models=trained, columns=features, threshold=t), path)
     saved = joblib.load(path)
     raw = [m.predict_proba(x.iloc[te])[:, 1] for m in saved["models"]]

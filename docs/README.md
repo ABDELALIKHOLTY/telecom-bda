@@ -16,7 +16,7 @@ Les chemins partent de la racine. Les captures documentaires vont dans `docs/cap
 | `reports/` | Bilans Markdown, mesures JSON et historique de disponibilité dans `monitoring/` |
 | `logs/sprint1/`, `logs/sprint2/`, `logs/sprint3/` | Journaux des validations locales par sprint. Les anciens essais transversaux sont dans `logs/historique/`. Airflow garde son répertoire de service `airflow/logs/`. |
 | `data/uci/` | Source UCI, partitions et observations préparées pour les contrôles |
-| `models/` | `L6-modele.zip` pour IBM, `uci-spark-model.zip` et `uci-model.joblib` pour UCI |
+| `models/` | `ibm_telco_rf_spark.zip` pour IBM, `uci_iran_rf_spark.zip` et `uci_iran_extra_trees_sklearn.joblib` pour UCI |
 | `scripts/`, `tests/` | Automatisation et vérifications réutilisables |
 
 Les journaux, données et modèles sont locaux. Après un clonage, suivre les [étapes UCI](../reports/uci-validation.md) pour recréer les partitions et le modèle local. Créer les autres espaces Git à côté du dépôt, par exemple avec `git worktree add ../telecom-bda-experience -b experience`.

@@ -75,9 +75,23 @@ docker exec -e "CHURN_MODEL_PATH=$model" -e "SPARK_JOBS_DIR=$dir" spark-master /
 docker exec -e "CHURN_MODEL_PATH=$model" spark-master /spark/bin/spark-submit --master 'local[2]' "$dir/batch/job_churn_scoring.py" --no-hive --output-path "hdfs://namenode:9000$dir/scores"
 ```
 
-Pour la comparaison facultative, installer CatBoost 1.2.10, pandas et scikit-learn puis exécuter `python scripts/compare_catboost.py CHEMIN_CSV CHEMIN_FOLDS_JSON`. Les identifiants de plis restent locaux. Le notebook lit les rapports versionnés et accepte TELCO_CSV pour l’analyse brute facultative.
+Pour la comparaison facultative, installer CatBoost 1.2.10, pandas et scikit-learn puis exécuter `python scripts/compare_catboost.py CHEMIN_CSV CHEMIN_FOLDS_JSON`. Les identifiants de plis restent locaux. Le [notebook](../notebooks/churn_prediction_mllib.ipynb) lit les rapports versionnés et accepte `TELCO_CSV` pour le CSV IBM.
 
-**Preuves** · [Mesures et couverture](s3-benchmark.json). 80 tests réussis, 89 % sur 18 modules, 95 à 100 % sur les trois modules ML et streaming. Le modèle HDFS churn_model_s3_cv_2212 a passé les six profils de contrôle et produit 5 174 scores Parquet isolés. L’archive locale models/L6-modele.zip reste hors Git. Le DAG S2 continue d’utiliser v1 par défaut.
+### Rejouer les prédictions dans le notebook
+
+Utiliser le noyau Jupyter du projet avec Matplotlib et les dépendances de `requirements-uci.txt`. Le mode `REJOUER = False` permet de lire les rapports sans Docker. Pour le mode complet, démarrer le service `spark-master` et exécuter toutes les cellules. Le calcul utilise Spark en mode local dans ce conteneur et ne modifie aucun modèle HDFS.
+
+| Fichier local sous `models/` | Population et moteur | Règle pour prédire 1 |
+| --- | --- | --- |
+| `ibm_telco_rf_spark.zip` | IBM Telco · Random Forest MLlib | score > 0,31 |
+| `uci_iran_rf_spark.zip` | UCI Iranian Churn · Random Forest MLlib | score > 0,45 |
+| `uci_iran_extra_trees_sklearn.joblib` | UCI Iranian Churn · ExtraTrees scikit-learn | score ≥ 0,47 |
+
+Conserver les archives Spark avec leur dossier racine contenant `metadata/` et `stages/`. Les noms de fichiers locaux sont indépendants des chemins HDFS. Seul un fichier Joblib de confiance doit être chargé.
+
+Pour IBM, utiliser l’export des plis correspondant exactement à la forêt sauvegardée. La copie locale de référence est `data/ibm/train_folds.json`. Pour UCI, conserver `data/uci/uci-folds.csv` associé aux deux modèles. Ces fichiers et les modèles restent hors Git. Le notebook vérifie la séparation des partitions et recalcule les trois matrices de confusion. Les données de test ont déjà été évaluées au cours du projet.
+
+**Preuves** · [Mesures et couverture](s3-benchmark.json). 80 tests réussis, 89 % sur 18 modules, 95 à 100 % sur les trois modules ML et streaming. Le modèle HDFS churn_model_s3_cv_2212 a passé les six profils de contrôle et produit 5 174 scores Parquet isolés. L’archive locale models/ibm_telco_rf_spark.zip reste hors Git. Le DAG S2 continue d’utiliser v1 par défaut.
 
 **Références** · [État et watermark Spark](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html), [choix du seuil en validation](https://scikit-learn.org/stable/modules/classification_threshold.html), [variables catégorielles CatBoost](https://catboost.ai/docs/en/features/categorical-features).
 
